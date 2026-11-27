@@ -505,6 +505,7 @@ internal static partial class Program
                 if (current is UIElement element && element.Visibility != Visibility.Visible) return true;
             return false;
         }), "employee supplier controls hidden");
+
         var denied = employeeProvider.GetRequiredService<UsersViewModel>();
         await denied.LoadAsync();
         Check(denied.ErrorMessage == UserService.AdminOnlyMessage && denied.Users.Count == 0, "employee user-screen access denied by service");
