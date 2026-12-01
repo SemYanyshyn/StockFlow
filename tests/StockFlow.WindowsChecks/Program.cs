@@ -259,6 +259,54 @@ internal static partial class Program
                       !Equals(lowRow.Background, normalRow.Background),
                     "stock balances highlights rows below minimum threshold");
 
+                var lowBalance = stockBalances.FilteredRows.Single(item => item.IsLow);
+                stockBalances.SelectedRow = lowBalance;
+                stockBalances.MinThresholdInput = "";
+                stockBalances.SaveMinThresholdCommand.Execute(null);
+                Check(stockBalances.ErrorMessage == StockBalancesViewModel.InvalidMinThresholdInputMessage &&
+                      stockRepo.GetAll().Single(item =>
+                          item.ProductId == lowBalance.ProductId && item.WarehouseId == lowBalance.WarehouseId)
+                          .MinThreshold == lowBalance.MinThreshold,
+                    "stock balances rejects an empty threshold without changing the database");
+
+                stockBalances.MinThresholdInput = "не число";
+                stockBalances.SaveMinThresholdCommand.Execute(null);
+                Check(stockBalances.ErrorMessage == StockBalancesViewModel.InvalidMinThresholdInputMessage &&
+                      stockRepo.GetAll().Single(item =>
+                          item.ProductId == lowBalance.ProductId && item.WarehouseId == lowBalance.WarehouseId)
+                          .MinThreshold == lowBalance.MinThreshold,
+                    "stock balances rejects nonnumeric threshold without crashing or changing the database");
+
+                stockBalances.MinThresholdInput = lowBalance.Quantity.ToString();
+                stockBalances.SaveMinThresholdCommand.Execute(null);
+                var updatedBalance = stockBalances.FilteredRows.Single(item =>
+                    item.ProductId == lowBalance.ProductId && item.WarehouseId == lowBalance.WarehouseId);
+                await balancesView.Dispatcher.InvokeAsync(
+                    balancesView.UpdateLayout,
+                    System.Windows.Threading.DispatcherPriority.ContextIdle);
+                var updatedRow = Descendants<DataGridRow>(balancesView).Single(row =>
+                    ((StockBalanceRowItem)row.Item).ProductId == lowBalance.ProductId &&
+                    ((StockBalanceRowItem)row.Item).WarehouseId == lowBalance.WarehouseId);
+                Check(updatedBalance.MinThreshold == lowBalance.Quantity &&
+                      !updatedBalance.IsLow &&
+                      updatedBalance.StatusText == "• В нормі" &&
+                      !Equals(updatedRow.Background, balancesView.FindResource("CriticalRowBackgroundBrush")),
+                    "stock balances saves a threshold and immediately removes critical highlighting");
+
+                stockBalances.MinThresholdInput = (lowBalance.Quantity + 1).ToString();
+                stockBalances.SaveMinThresholdCommand.Execute(null);
+                var criticalBalance = stockBalances.FilteredRows.Single(item =>
+                    item.ProductId == lowBalance.ProductId && item.WarehouseId == lowBalance.WarehouseId);
+                await balancesView.Dispatcher.InvokeAsync(
+                    balancesView.UpdateLayout,
+                    System.Windows.Threading.DispatcherPriority.ContextIdle);
+                var criticalRow = Descendants<DataGridRow>(balancesView).Single(row =>
+                    ((StockBalanceRowItem)row.Item).ProductId == lowBalance.ProductId &&
+                    ((StockBalanceRowItem)row.Item).WarehouseId == lowBalance.WarehouseId);
+                Check(criticalBalance.IsLow &&
+                      Equals(criticalRow.Background, balancesView.FindResource("CriticalRowBackgroundBrush")),
+                    "stock balances immediately applies critical highlighting after threshold change");
+
                 stockBalances.SelectedWarehouse = stockBalances.Warehouses.First(w => w.Id == allWarehouses[1].Id);
                 Check(stockBalances.FilteredRows.Count == 1 && stockBalances.FilteredRows[0].WarehouseName == allWarehouses[1].Name,
                     "stock balances filters by specific warehouse");

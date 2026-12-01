@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Npgsql;
@@ -120,7 +120,23 @@ internal static class StockRepositoryChecks
                     ("p", product1Id), ("w", warehouse1Id)) == 4,
                 "StockRepository.Save updates quantity without overwriting min_threshold");
 
-            // 5. Row locking: second GetForUpdate blocks until first transaction commits (10s timeout)
+            // 5. Updating a threshold preserves the existing quantity
+            repo.UpdateMinThreshold(product1Id, warehouse1Id, 8);
+            check(ScalarInt("SELECT quantity FROM stock WHERE product_id=@p AND warehouse_id=@w",
+                    ("p", product1Id), ("w", warehouse1Id)) == 42 &&
+                  ScalarInt("SELECT min_threshold FROM stock WHERE product_id=@p AND warehouse_id=@w",
+                    ("p", product1Id), ("w", warehouse1Id)) == 8,
+                "StockRepository.UpdateMinThreshold changes only min_threshold");
+
+            // 6. Updating a missing pair inserts a zero-quantity row
+            repo.UpdateMinThreshold(product2Id, warehouse2Id, 6);
+            check(ScalarInt("SELECT quantity FROM stock WHERE product_id=@p AND warehouse_id=@w",
+                    ("p", product2Id), ("w", warehouse2Id)) == 0 &&
+                  ScalarInt("SELECT min_threshold FROM stock WHERE product_id=@p AND warehouse_id=@w",
+                    ("p", product2Id), ("w", warehouse2Id)) == 6,
+                "StockRepository.UpdateMinThreshold creates a missing row with zero quantity");
+
+            // 7. Row locking: second GetForUpdate blocks until first transaction commits (10s timeout)
             using (var lockConn1 = factory.CreateConnection())
             {
                 lockConn1.Open();
@@ -153,7 +169,7 @@ internal static class StockRepositoryChecks
                     "StockRepository.GetForUpdate unblocks after COMMIT and sees updated quantity");
             }
 
-            // 6. Negative quantity rejected by CHECK constraint
+            // 8. Negative quantity rejected by CHECK constraint
             try
             {
                 using var badConn = factory.CreateConnection();
@@ -175,7 +191,7 @@ internal static class StockRepositoryChecks
                     "stock.quantity < 0 rejected by CHECK constraint (23514)");
             }
 
-            // 7. Duplicate (product_id, warehouse_id) rejected by PRIMARY KEY
+            // 9. Duplicate (product_id, warehouse_id) rejected by PRIMARY KEY
             try
             {
                 Execute("INSERT INTO stock(product_id, warehouse_id, quantity, min_threshold) VALUES (@p, @w, 1, 0)",
@@ -188,7 +204,7 @@ internal static class StockRepositoryChecks
                     "stock duplicate (product_id, warehouse_id) rejected by PRIMARY KEY (23505)");
             }
 
-            // 8. GetAll filters by warehouse and returns empty list for empty table
+            // 10. GetAll filters by warehouse and returns empty list for empty table
             using (var conn = factory.CreateConnection())
             {
                 conn.Open();
