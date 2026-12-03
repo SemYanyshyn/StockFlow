@@ -1,140 +1,145 @@
 using System;
 using System.Collections.Generic;
-using System.Data;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.DataAccess;
 
 namespace StockFlow.BusinessLogic;
 
 public sealed record StockBalanceDto(
+    int ProductId,
     string ProductName,
     string Unit,
+    int? WarehouseId,
     string WarehouseName,
     int Quantity,
     int MinThreshold,
     bool IsLow);
 
 public sealed record MovementReportDto(
+    int ProductId,
     string ProductName,
     string Unit,
+    int WarehouseId,
     string WarehouseName,
     int IncomingQuantity,
     int OutgoingQuantity,
     int CurrentBalance);
 
+public sealed record WarehouseMovementTotalDto(
+    int WarehouseId,
+    string WarehouseName,
+    string Unit,
+    int IncomingQuantity,
+    int OutgoingQuantity,
+    int CurrentBalance);
+
+public sealed record MovementReportData(
+    IReadOnlyList<MovementReportDto> Rows,
+    IReadOnlyList<WarehouseMovementTotalDto> WarehouseTotals);
+
 public sealed class StockReportingQueryService
 {
-    private readonly DbConnectionFactory _connectionFactory;
+    private readonly IStockReportingQueryRepository _repository;
 
-    public StockReportingQueryService(DbConnectionFactory connectionFactory)
+    public StockReportingQueryService(IStockReportingQueryRepository repository)
     {
-        _connectionFactory = connectionFactory;
+        _repository = repository ?? throw new ArgumentNullException(nameof(repository));
     }
 
-    public IReadOnlyList<StockBalanceDto> GetStockBalances()
+    public IReadOnlyList<StockBalanceDto> GetStockBalances(int? warehouseId = null)
     {
-        using var connection = _connectionFactory.CreateConnection();
-        if (connection.State != ConnectionState.Open)
-            connection.Open();
-
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT p.name AS product_name,
-                   p.unit AS unit,
-                   w.name AS warehouse_name,
-                   s.quantity AS quantity,
-                   s.min_threshold AS min_threshold
-            FROM stock s
-            JOIN products p ON p.id = s.product_id
-            JOIN warehouses w ON w.id = s.warehouse_id
-            ORDER BY p.name, w.name;
-            """;
-
-        var result = new List<StockBalanceDto>();
-        using var reader = command.ExecuteReader();
-        while (reader.Read())
+        ValidateWarehouseId(warehouseId);
+        var rows = _repository.GetStockBalances(warehouseId);
+        if (!warehouseId.HasValue)
         {
-            var quantity = Convert.ToInt32(reader["quantity"]);
-            var minThreshold = Convert.ToInt32(reader["min_threshold"]);
-            var isLow = minThreshold > 0 ? quantity <= minThreshold : quantity == 0;
+            return rows
+                .GroupBy(row => new { row.ProductId, row.ProductName, row.Unit })
+                .Select(group =>
+                {
+                    var quantity = group.Sum(row => row.Quantity);
+                    var minThreshold = group.Sum(row => row.MinThreshold);
+                    return new StockBalanceDto(
+                        ProductId: group.Key.ProductId,
+                        ProductName: group.Key.ProductName,
+                        Unit: group.Key.Unit,
+                        WarehouseId: null,
+                        WarehouseName: "Усі склади",
+                        Quantity: quantity,
+                        MinThreshold: minThreshold,
+                        IsLow: StockService.IsBelowThreshold(quantity, minThreshold));
+                })
+                .OrderBy(row => row.ProductName, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
 
+        var result = new List<StockBalanceDto>(rows.Count);
+        foreach (var row in rows)
+        {
             result.Add(new StockBalanceDto(
-                ProductName: Convert.ToString(reader["product_name"]) ?? string.Empty,
-                Unit: Convert.ToString(reader["unit"]) ?? "piece",
-                WarehouseName: Convert.ToString(reader["warehouse_name"]) ?? string.Empty,
-                Quantity: quantity,
-                MinThreshold: minThreshold,
-                IsLow: isLow));
+                ProductId: row.ProductId,
+                ProductName: row.ProductName,
+                Unit: row.Unit,
+                WarehouseId: row.WarehouseId,
+                WarehouseName: row.WarehouseName,
+                Quantity: row.Quantity,
+                MinThreshold: row.MinThreshold,
+                IsLow: StockService.IsBelowThreshold(row.Quantity, row.MinThreshold)));
         }
 
         return result;
     }
 
-    public IReadOnlyList<MovementReportDto> GetMovementSummary(DateTime? dateFrom, DateTime? dateTo)
+    public IReadOnlyList<MovementReportDto> GetMovementSummary(
+        DateTime? dateFrom,
+        DateTime? dateTo,
+        int? warehouseId = null) =>
+        GetMovementReport(dateFrom, dateTo, warehouseId).Rows;
+
+    public MovementReportData GetMovementReport(
+        DateTime? dateFrom,
+        DateTime? dateTo,
+        int? warehouseId = null)
     {
-        if (dateFrom?.Date > dateTo?.Date)
+        var from = dateFrom?.Date;
+        var to = dateTo?.Date;
+        if (from.HasValue && to.HasValue && from.Value > to.Value)
             throw new ValidationException("Дата початку не може бути пізнішою за кінцеву дату.");
 
-        using var connection = _connectionFactory.CreateConnection();
-        if (connection.State != ConnectionState.Open)
-            connection.Open();
-
-        using var command = connection.CreateCommand();
-        var conditions = new List<string>();
-
-        if (dateFrom.HasValue)
-        {
-            conditions.Add("sm.movement_date >= @dateFrom");
-            AddParameter(command, "@dateFrom", dateFrom.Value.Date);
-        }
-
-        if (dateTo.HasValue)
-        {
-            conditions.Add("sm.movement_date < @dateTo");
-            AddParameter(command, "@dateTo", dateTo.Value.Date.AddDays(1));
-        }
-
-        var whereClause = conditions.Count > 0
-            ? "WHERE " + string.Join(" AND ", conditions)
-            : string.Empty;
-
-        command.CommandText = $"""
-            SELECT p.name AS product_name,
-                   p.unit AS unit,
-                   w.name AS warehouse_name,
-                   COALESCE(SUM(CASE WHEN sm.type = 'receipt' THEN sm.quantity ELSE 0 END), 0) AS incoming_qty,
-                   COALESCE(SUM(CASE WHEN sm.type = 'write_off' THEN sm.quantity ELSE 0 END), 0) AS outgoing_qty,
-                   COALESCE(MAX(st.quantity), 0) AS current_balance
-            FROM stock_movements sm
-            JOIN products p ON p.id = sm.product_id
-            JOIN warehouses w ON w.id = sm.warehouse_id
-            LEFT JOIN stock st ON st.product_id = sm.product_id AND st.warehouse_id = sm.warehouse_id
-            {whereClause}
-            GROUP BY p.id, p.name, p.unit, w.id, w.name
-            ORDER BY p.name, w.name;
-            """;
-
-        var result = new List<MovementReportDto>();
-        using var reader = command.ExecuteReader();
-        while (reader.Read())
+        ValidateWarehouseId(warehouseId);
+        var rows = _repository.GetMovementSummary(from, to, warehouseId);
+        var result = new List<MovementReportDto>(rows.Count);
+        foreach (var row in rows)
         {
             result.Add(new MovementReportDto(
-                ProductName: Convert.ToString(reader["product_name"]) ?? string.Empty,
-                Unit: Convert.ToString(reader["unit"]) ?? "piece",
-                WarehouseName: Convert.ToString(reader["warehouse_name"]) ?? string.Empty,
-                IncomingQuantity: Convert.ToInt32(reader["incoming_qty"]),
-                OutgoingQuantity: Convert.ToInt32(reader["outgoing_qty"]),
-                CurrentBalance: Convert.ToInt32(reader["current_balance"])));
+                ProductId: row.ProductId,
+                ProductName: row.ProductName,
+                Unit: row.Unit,
+                WarehouseId: row.WarehouseId,
+                WarehouseName: row.WarehouseName,
+                IncomingQuantity: row.IncomingQuantity,
+                OutgoingQuantity: row.OutgoingQuantity,
+                CurrentBalance: row.CurrentBalance));
         }
 
-        return result;
+        var totals = result
+            .GroupBy(row => new { row.WarehouseId, row.WarehouseName, row.Unit })
+            .Select(group => new WarehouseMovementTotalDto(
+                WarehouseId: group.Key.WarehouseId,
+                WarehouseName: group.Key.WarehouseName,
+                Unit: group.Key.Unit,
+                IncomingQuantity: group.Sum(row => row.IncomingQuantity),
+                OutgoingQuantity: group.Sum(row => row.OutgoingQuantity),
+                CurrentBalance: group.Sum(row => row.CurrentBalance)))
+            .OrderBy(total => total.WarehouseName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(total => total.Unit, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        return new MovementReportData(result, totals);
     }
 
-    private static void AddParameter(IDbCommand command, string name, object value)
+    private static void ValidateWarehouseId(int? warehouseId)
     {
-        var parameter = command.CreateParameter();
-        parameter.ParameterName = name;
-        parameter.Value = value;
-        command.Parameters.Add(parameter);
+        if (warehouseId is <= 0)
+            throw new ValidationException("Некоректний ідентифікатор складу.");
     }
 }

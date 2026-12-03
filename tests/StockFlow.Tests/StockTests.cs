@@ -1,6 +1,7 @@
 using System.Data;
 using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
+using StockFlow.BusinessLogic.Users;
 using StockFlow.DataAccess;
 using StockFlow.DataAccess.Products;
 using StockFlow.DataAccess.Warehouses;
@@ -36,6 +37,8 @@ public sealed class StockServiceTests
     {
         public List<Stock> Items { get; } = new();
         public int GetAllCalls { get; private set; }
+        public int Calls { get; private set; }
+        public int UpdateMinThresholdCalls { get; private set; }
 
         public Stock GetForUpdate(int productId, int warehouseId, IDbTransaction transaction) =>
             throw new NotSupportedException();
@@ -43,8 +46,30 @@ public sealed class StockServiceTests
         public void Save(Stock stock, IDbTransaction transaction) =>
             throw new NotSupportedException();
 
+        public void UpdateMinThreshold(int productId, int warehouseId, int minThreshold)
+        {
+            Calls++;
+            UpdateMinThresholdCalls++;
+            var stock = Items.SingleOrDefault(item =>
+                item.ProductId == productId && item.WarehouseId == warehouseId);
+            if (stock is null)
+            {
+                Items.Add(new Stock
+                {
+                    ProductId = productId,
+                    WarehouseId = warehouseId,
+                    Quantity = 0,
+                    MinThreshold = minThreshold
+                });
+                return;
+            }
+
+            stock.MinThreshold = minThreshold;
+        }
+
         public IReadOnlyList<Stock> GetAll(int? warehouseId = null, IDbTransaction? transaction = null)
         {
+            Calls++;
             GetAllCalls++;
             return warehouseId.HasValue
                 ? Items.Where(s => s.WarehouseId == warehouseId.Value).ToList()
@@ -89,22 +114,22 @@ public sealed class StockServiceTests
     [Fact]
     public void IsBelowThreshold_QuantityBelowThreshold_ReturnsTrue()
     {
-        var service = CreateService(out _, out _, out _);
-        Assert.True(service.IsBelowThreshold(quantity: 4, minThreshold: 10));
+        _ = CreateService(out _, out _, out _);
+        Assert.True(StockService.IsBelowThreshold(quantity: 4, minThreshold: 10));
     }
 
     [Fact]
     public void IsBelowThreshold_QuantityEqualsThreshold_ReturnsFalse()
     {
-        var service = CreateService(out _, out _, out _);
-        Assert.False(service.IsBelowThreshold(quantity: 10, minThreshold: 10));
+        _ = CreateService(out _, out _, out _);
+        Assert.False(StockService.IsBelowThreshold(quantity: 10, minThreshold: 10));
     }
 
     [Fact]
     public void IsBelowThreshold_QuantityAboveThreshold_ReturnsFalse()
     {
-        var service = CreateService(out _, out _, out _);
-        Assert.False(service.IsBelowThreshold(quantity: 15, minThreshold: 10));
+        _ = CreateService(out _, out _, out _);
+        Assert.False(StockService.IsBelowThreshold(quantity: 15, minThreshold: 10));
     }
 
     [Theory]
@@ -113,8 +138,76 @@ public sealed class StockServiceTests
     [InlineData(50)]
     public void IsBelowThreshold_ThresholdIsZero_ReturnsFalse(int quantity)
     {
-        var service = CreateService(out _, out _, out _);
-        Assert.False(service.IsBelowThreshold(quantity: quantity, minThreshold: 0));
+        _ = CreateService(out _, out _, out _);
+        Assert.False(StockService.IsBelowThreshold(quantity: quantity, minThreshold: 0));
+    }
+
+    [Fact]
+    public void UpdateMinThreshold_Працівник_ВідмоваБезВикликівРепозиторію()
+    {
+        var service = CreateService(out var stockRepo, out _, out _, UserRole.Employee);
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            service.UpdateMinThreshold(productId: 1, warehouseId: 2, minThreshold: 5));
+
+        Assert.Equal("Змінювати мінімальну норму запасу може лише Адміністратор.", error.Message);
+        Assert.Equal(0, stockRepo.Calls);
+    }
+
+    [Fact]
+    public void UpdateMinThreshold_ПорігМеншеНуля_ВідмоваБезВикликівРепозиторію()
+    {
+        var service = CreateService(out var stockRepo, out _, out _);
+
+        var error = Assert.Throws<ValidationException>(() =>
+            service.UpdateMinThreshold(productId: 1, warehouseId: 2, minThreshold: -1));
+
+        Assert.Equal("Мінімальна норма запасу не може бути від'ємною.", error.Message);
+        Assert.Equal(0, stockRepo.Calls);
+    }
+
+    [Fact]
+    public void UpdateMinThreshold_НульовийПоріг_ДозволеноТаВимикаєКритичнийСтатус()
+    {
+        var service = CreateService(out var stockRepo, out _, out var warehouseRepo);
+        warehouseRepo.Items.Add(new Warehouse { Id = 2, Name = "Основний склад" });
+        stockRepo.Items.Add(new Stock
+        {
+            ProductId = 1,
+            WarehouseId = 2,
+            Quantity = 0,
+            MinThreshold = 5
+        });
+
+        service.UpdateMinThreshold(productId: 1, warehouseId: 2, minThreshold: 0);
+
+        var row = Assert.Single(service.GetRows());
+        Assert.Equal(0, row.MinThreshold);
+        Assert.False(row.IsLow);
+        Assert.Equal(1, stockRepo.UpdateMinThresholdCalls);
+    }
+
+    [Fact]
+    public void UpdateMinThreshold_АдміністраторЗмінюєПоріг_ПерераховуєКритичнийСтатус()
+    {
+        var service = CreateService(out var stockRepo, out var productRepo, out var warehouseRepo);
+        productRepo.Items.Add(new Product { Id = 1, Name = "Молоко", Unit = UnitOfMeasure.Liter, CategoryId = 1 });
+        warehouseRepo.Items.Add(new Warehouse { Id = 2, Name = "Основний склад" });
+        stockRepo.Items.Add(new Stock
+        {
+            ProductId = 1,
+            WarehouseId = 2,
+            Quantity = 4,
+            MinThreshold = 10
+        });
+
+        service.UpdateMinThreshold(productId: 1, warehouseId: 2, minThreshold: 3);
+
+        var row = Assert.Single(service.GetRows());
+        Assert.Equal(4, row.Quantity);
+        Assert.Equal(3, row.MinThreshold);
+        Assert.False(row.IsLow);
+        Assert.Equal(1, stockRepo.UpdateMinThresholdCalls);
     }
 
     [Fact]
@@ -227,11 +320,12 @@ public sealed class StockServiceTests
     private static StockService CreateService(
         out FakeStockRepository stockRepo,
         out FakeProductRepository productRepo,
-        out FakeWarehouseRepository warehouseRepo)
+        out FakeWarehouseRepository warehouseRepo,
+        UserRole role = UserRole.Admin)
     {
         stockRepo = new FakeStockRepository();
         productRepo = new FakeProductRepository();
         warehouseRepo = new FakeWarehouseRepository();
-        return new StockService(stockRepo, productRepo, warehouseRepo);
+        return new StockService(stockRepo, productRepo, warehouseRepo, new TemporaryUserContext(role));
     }
 }

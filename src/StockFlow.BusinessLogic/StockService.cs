@@ -3,29 +3,40 @@ using StockFlow.DataAccess;
 using StockFlow.DataAccess.Products;
 using StockFlow.DataAccess.Warehouses;
 using StockFlow.Domain;
+using StockFlow.BusinessLogic.Users;
 
 namespace StockFlow.BusinessLogic;
 
 public sealed class StockService
 {
+    public const string MinThresholdAdminOnlyMessage =
+        "Змінювати мінімальну норму запасу може лише Адміністратор.";
+    public const string NegativeMinThresholdMessage =
+        "Мінімальна норма запасу не може бути від'ємною.";
+    public const string InvalidStockLocationMessage =
+        "Потрібно обрати товар і склад.";
+
     private readonly IStockRepository _stockRepository;
     private readonly IProductRepository _productRepository;
     private readonly IWarehouseRepository _warehouseRepository;
+    private readonly ICurrentUserContext _currentUser;
 
     public StockService(
         IStockRepository stockRepository,
         IProductRepository productRepository,
-        IWarehouseRepository warehouseRepository)
+        IWarehouseRepository warehouseRepository,
+        ICurrentUserContext currentUser)
     {
         _stockRepository = stockRepository ?? throw new ArgumentNullException(nameof(stockRepository));
         _productRepository = productRepository ?? throw new ArgumentNullException(nameof(productRepository));
         _warehouseRepository = warehouseRepository ?? throw new ArgumentNullException(nameof(warehouseRepository));
+        _currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
     }
 
-    public bool IsBelowThreshold(int quantity, int minThreshold) =>
+    public static bool IsBelowThreshold(int quantity, int minThreshold) =>
         minThreshold > 0 && quantity < minThreshold;
 
-    public IReadOnlyList<StockBalanceDto> GetRows(int? warehouseId = null)
+    public IReadOnlyList<StockBalanceRowDto> GetRows(int? warehouseId = null)
     {
         if (warehouseId is <= 0)
         {
@@ -35,7 +46,7 @@ public sealed class StockService
         var stocks = _stockRepository.GetAll(warehouseId);
         if (stocks.Count == 0)
         {
-            return Array.Empty<StockBalanceDto>();
+            return Array.Empty<StockBalanceRowDto>();
         }
 
         var products = _productRepository
@@ -65,7 +76,9 @@ public sealed class StockService
 
 
 
-                return new StockBalanceDto(
+                return new StockBalanceRowDto(
+                    ProductId: s.ProductId,
+                    WarehouseId: s.WarehouseId,
                      ProductName: hasProduct ? product!.Name : $"Товар #{s.ProductId}",
                      Unit: hasProduct ? MapUnit(product!.Unit) : "piece",
                      WarehouseName: hasWarehouse ? warehouse!.Name : $"Склад #{s.WarehouseId}",
@@ -84,6 +97,26 @@ public sealed class StockService
             .ToList();
     }
 
+    public void UpdateMinThreshold(int productId, int warehouseId, int minThreshold)
+    {
+        if (!_currentUser.IsAdmin)
+        {
+            throw new InvalidOperationException(MinThresholdAdminOnlyMessage);
+        }
+
+        if (minThreshold < 0)
+        {
+            throw new ValidationException(NegativeMinThresholdMessage);
+        }
+
+        if (productId <= 0 || warehouseId <= 0)
+        {
+            throw new ValidationException(InvalidStockLocationMessage);
+        }
+
+        _stockRepository.UpdateMinThreshold(productId, warehouseId, minThreshold);
+    }
+
 
 
 
@@ -94,11 +127,16 @@ public sealed class StockService
     {
         UnitOfMeasure.Kilogram => "kg",
         UnitOfMeasure.Liter => "liter",
-
-
-
-
-
         _ => "piece"
     };
 }
+
+public sealed record StockBalanceRowDto(
+    int ProductId,
+    int WarehouseId,
+    string ProductName,
+    string Unit,
+    string WarehouseName,
+    int Quantity,
+    int MinThreshold,
+    bool IsLow);

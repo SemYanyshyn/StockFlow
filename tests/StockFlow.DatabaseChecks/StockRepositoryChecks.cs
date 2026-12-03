@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Npgsql;
@@ -32,24 +32,30 @@ internal static class StockRepositoryChecks
             cmd.ExecuteNonQuery();
         }
 
-        var categoryId = ScalarInt(
-            "INSERT INTO categories(name) VALUES (@name) RETURNING id",
-            ("name", "StockCat " + suffix));
-        var product1Id = ScalarInt(
-            "INSERT INTO products(name, unit, category_id) VALUES (@name, 'piece', @cat) RETURNING id",
-            ("name", "StockProd1 " + suffix), ("cat", categoryId));
-        var product2Id = ScalarInt(
-            "INSERT INTO products(name, unit, category_id) VALUES (@name, 'kg', @cat) RETURNING id",
-            ("name", "StockProd2 " + suffix), ("cat", categoryId));
-        var warehouse1Id = ScalarInt(
-            "INSERT INTO warehouses(name) VALUES (@name) RETURNING id",
-            ("name", "StockWh1 " + suffix));
-        var warehouse2Id = ScalarInt(
-            "INSERT INTO warehouses(name) VALUES (@name) RETURNING id",
-            ("name", "StockWh2 " + suffix));
+        var categoryId = 0;
+        var product1Id = 0;
+        var product2Id = 0;
+        var warehouse1Id = 0;
+        var warehouse2Id = 0;
 
         try
         {
+            categoryId = ScalarInt(
+                "INSERT INTO categories(name) VALUES (@name) RETURNING id",
+                ("name", "StockCat " + suffix));
+            product1Id = ScalarInt(
+                "INSERT INTO products(name, unit, category_id) VALUES (@name, 'piece', @cat) RETURNING id",
+                ("name", "StockProd1 " + suffix), ("cat", categoryId));
+            product2Id = ScalarInt(
+                "INSERT INTO products(name, unit, category_id) VALUES (@name, 'kg', @cat) RETURNING id",
+                ("name", "StockProd2 " + suffix), ("cat", categoryId));
+            warehouse1Id = ScalarInt(
+                "INSERT INTO warehouses(name) VALUES (@name) RETURNING id",
+                ("name", "StockWh1 " + suffix));
+            warehouse2Id = ScalarInt(
+                "INSERT INTO warehouses(name) VALUES (@name) RETURNING id",
+                ("name", "StockWh2 " + suffix));
+
             // 1. GetForUpdate on missing record returns zero Stock without inserting a row
             using (var conn = factory.CreateConnection())
             {
@@ -120,7 +126,23 @@ internal static class StockRepositoryChecks
                     ("p", product1Id), ("w", warehouse1Id)) == 4,
                 "StockRepository.Save updates quantity without overwriting min_threshold");
 
-            // 5. Row locking: second GetForUpdate blocks until first transaction commits (10s timeout)
+            // 5. Updating a threshold preserves the existing quantity
+            repo.UpdateMinThreshold(product1Id, warehouse1Id, 8);
+            check(ScalarInt("SELECT quantity FROM stock WHERE product_id=@p AND warehouse_id=@w",
+                    ("p", product1Id), ("w", warehouse1Id)) == 42 &&
+                  ScalarInt("SELECT min_threshold FROM stock WHERE product_id=@p AND warehouse_id=@w",
+                    ("p", product1Id), ("w", warehouse1Id)) == 8,
+                "StockRepository.UpdateMinThreshold changes only min_threshold");
+
+            // 6. Updating a missing pair inserts a zero-quantity row
+            repo.UpdateMinThreshold(product2Id, warehouse2Id, 6);
+            check(ScalarInt("SELECT quantity FROM stock WHERE product_id=@p AND warehouse_id=@w",
+                    ("p", product2Id), ("w", warehouse2Id)) == 0 &&
+                  ScalarInt("SELECT min_threshold FROM stock WHERE product_id=@p AND warehouse_id=@w",
+                    ("p", product2Id), ("w", warehouse2Id)) == 6,
+                "StockRepository.UpdateMinThreshold creates a missing row with zero quantity");
+
+            // 7. Row locking: second GetForUpdate blocks until first transaction commits (10s timeout)
             using (var lockConn1 = factory.CreateConnection())
             {
                 lockConn1.Open();
@@ -149,11 +171,11 @@ internal static class StockRepositoryChecks
 
                 lockTx1.Commit();
                 var unblocked = readerTask.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
-                check(unblocked.Quantity == 50 && unblocked.MinThreshold == 4,
+                check(unblocked.Quantity == 50 && unblocked.MinThreshold == 8,
                     "StockRepository.GetForUpdate unblocks after COMMIT and sees updated quantity");
             }
 
-            // 6. Negative quantity rejected by CHECK constraint
+            // 8. Negative quantity rejected by CHECK constraint
             try
             {
                 using var badConn = factory.CreateConnection();
@@ -175,7 +197,7 @@ internal static class StockRepositoryChecks
                     "stock.quantity < 0 rejected by CHECK constraint (23514)");
             }
 
-            // 7. Duplicate (product_id, warehouse_id) rejected by PRIMARY KEY
+            // 9. Duplicate (product_id, warehouse_id) rejected by PRIMARY KEY
             try
             {
                 Execute("INSERT INTO stock(product_id, warehouse_id, quantity, min_threshold) VALUES (@p, @w, 1, 0)",
@@ -188,7 +210,7 @@ internal static class StockRepositoryChecks
                     "stock duplicate (product_id, warehouse_id) rejected by PRIMARY KEY (23505)");
             }
 
-            // 8. GetAll filters by warehouse and returns empty list for empty table
+            // 10. GetAll filters by warehouse and returns empty list for empty table
             using (var conn = factory.CreateConnection())
             {
                 conn.Open();
@@ -223,10 +245,23 @@ internal static class StockRepositoryChecks
         }
         finally
         {
-            Execute("DELETE FROM stock WHERE product_id IN (@p1, @p2)", ("p1", product1Id), ("p2", product2Id));
-            Execute("DELETE FROM products WHERE id IN (@p1, @p2)", ("p1", product1Id), ("p2", product2Id));
-            Execute("DELETE FROM warehouses WHERE id IN (@w1, @w2)", ("w1", warehouse1Id), ("w2", warehouse2Id));
-            Execute("DELETE FROM categories WHERE id = @cat", ("cat", categoryId));
+            if (product1Id > 0 || product2Id > 0)
+            {
+                Execute(
+                    "DELETE FROM stock WHERE product_id IN (@p1, @p2)",
+                    ("p1", product1Id), ("p2", product2Id));
+                Execute(
+                    "DELETE FROM products WHERE id IN (@p1, @p2)",
+                    ("p1", product1Id), ("p2", product2Id));
+            }
+
+            if (warehouse1Id > 0 || warehouse2Id > 0)
+                Execute(
+                    "DELETE FROM warehouses WHERE id IN (@w1, @w2)",
+                    ("w1", warehouse1Id), ("w2", warehouse2Id));
+
+            if (categoryId > 0)
+                Execute("DELETE FROM categories WHERE id = @cat", ("cat", categoryId));
         }
     }
 }

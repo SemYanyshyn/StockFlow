@@ -133,7 +133,7 @@ public sealed class UserRepository : IUserRepository
             using var command = Command("DELETE FROM users WHERE id=@id");
             command.Parameters.AddWithValue("id", id);
             try { return command.ExecuteNonQuery() == 1; }
-            catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.ForeignKeyViolation or "23001")
             { throw new StockFlow.DataAccess.Products.RecordInUseException(); }
         }
         public void Commit() => _transaction.Commit();

@@ -96,7 +96,7 @@ public class WarehouseRepository : IWarehouseRepository
         {
             return command.ExecuteNonQuery() > 0;
         }
-        catch (PostgresException ex) when (ex.SqlState == "23503")
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.ForeignKeyViolation or "23001")
         {
             throw new InvalidOperationException(
                 "Неможливо видалити склад, оскільки на ньому є залишки або рухи товарів.", ex);

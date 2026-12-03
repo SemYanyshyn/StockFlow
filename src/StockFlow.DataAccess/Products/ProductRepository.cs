@@ -113,7 +113,7 @@ public sealed class ProductRepository : IProductRepository
         {
             return command.ExecuteNonQuery() == 1;
         }
-        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.ForeignKeyViolation or "23001")
         {
             throw new RecordInUseException();
         }

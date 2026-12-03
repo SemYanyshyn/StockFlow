@@ -1,7 +1,10 @@
 using System;
+using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.BusinessLogic;
 using StockFlow.UI.Services;
 using StockFlow.UI.ViewModels;
@@ -12,18 +15,35 @@ namespace StockFlow.UI;
 public partial class App : Application
 {
     private IConfigurationRoot? _configuration;
+    private ILoggerFactory? _loggerFactory;
+    private ILogger _logger = NullLogger.Instance;
 
     public static IServiceProvider ServiceProvider { get; private set; } = null!;
     public App()
     {
         DispatcherUnhandledException += (sender, args) =>
         {
+            _logger.LogError(args.Exception, "Неочікувана помилка в інтерфейсі");
             MessageBox.Show(
                 "Сталася неочікувана помилка. Спробуйте повторити дію.",
                 "Помилка",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             args.Handled = true;
+        };
+        AppDomain.CurrentDomain.UnhandledException += (sender, args) =>
+        {
+            _logger.LogError(args.ExceptionObject as Exception,
+                "Неочікувана помилка поза інтерфейсом (завершення процесу: {IsTerminating})", args.IsTerminating);
+            if (args.IsTerminating)
+            {
+                _loggerFactory?.Dispose();
+            }
+        };
+        TaskScheduler.UnobservedTaskException += (sender, args) =>
+        {
+            _logger.LogError(args.Exception, "Неспостережена помилка фонової задачі");
+            args.SetObserved();
         };
     }
 
@@ -54,7 +74,19 @@ public partial class App : Application
         try
         {
             _configuration = StockFlowConfiguration.Load();
+        }
+        catch (InvalidOperationException error)
+        {
+            StartLogging(null);
+            FailStartup(error);
+            return;
+        }
+
+        var loggerFactory = StartLogging(_configuration);
+        try
+        {
             var services = new ServiceCollection();
+            services.AddSingleton(loggerFactory);
             services.AddStockFlow(_configuration);
             ConfigureServices(services);
             ServiceProvider = services.BuildServiceProvider();
@@ -76,15 +108,34 @@ public partial class App : Application
         }
         catch (InvalidOperationException error)
         {
-            MessageBox.Show(error.Message, "StockFlow", MessageBoxButton.OK, MessageBoxImage.Error);
-            Shutdown(1);
+            FailStartup(error);
         }
+    }
+
+    private ILoggerFactory StartLogging(IConfiguration? configuration)
+    {
+        var loggerFactory = FileLogging.Create(StockFlowLogging.ResolveDirectory(configuration), out var directory);
+        _loggerFactory = loggerFactory;
+        _logger = loggerFactory.CreateLogger<App>();
+        _logger.LogInformation("StockFlow {Version} запущено. Каталог журналів: {LogDirectory}",
+            typeof(App).Assembly.GetName().Version, directory);
+        return loggerFactory;
+    }
+
+    private void FailStartup(InvalidOperationException error)
+    {
+        _logger.LogError(error, "Помилка конфігурації під час запуску");
+        MessageBox.Show(error.Message, "StockFlow", MessageBoxButton.OK, MessageBoxImage.Error);
+        Shutdown(1);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _logger.LogInformation("StockFlow завершено з кодом {ExitCode}", e.ApplicationExitCode);
         (ServiceProvider as IDisposable)?.Dispose();
         (_configuration as IDisposable)?.Dispose();
+        _logger = NullLogger.Instance;
+        _loggerFactory?.Dispose();
         base.OnExit(e);
     }
 }
