@@ -124,7 +124,7 @@ public class StockBalancesViewModel : ViewModelBase
     {
         _stockService = stockService;
         _warehouseService = warehouseService;
-        CanManageMinThreshold = currentUser.IsAdmin;
+        CanManageMinThreshold = currentUser.IsAuthenticated && currentUser.IsAdmin;
         SaveMinThresholdCommand = new RelayCommand(
             SaveMinThreshold,
             () => CanManageMinThreshold && SelectedRow is not null);

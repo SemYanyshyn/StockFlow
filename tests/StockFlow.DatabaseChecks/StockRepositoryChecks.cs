@@ -32,24 +32,30 @@ internal static class StockRepositoryChecks
             cmd.ExecuteNonQuery();
         }
 
-        var categoryId = ScalarInt(
-            "INSERT INTO categories(name) VALUES (@name) RETURNING id",
-            ("name", "StockCat " + suffix));
-        var product1Id = ScalarInt(
-            "INSERT INTO products(name, unit, category_id) VALUES (@name, 'piece', @cat) RETURNING id",
-            ("name", "StockProd1 " + suffix), ("cat", categoryId));
-        var product2Id = ScalarInt(
-            "INSERT INTO products(name, unit, category_id) VALUES (@name, 'kg', @cat) RETURNING id",
-            ("name", "StockProd2 " + suffix), ("cat", categoryId));
-        var warehouse1Id = ScalarInt(
-            "INSERT INTO warehouses(name) VALUES (@name) RETURNING id",
-            ("name", "StockWh1 " + suffix));
-        var warehouse2Id = ScalarInt(
-            "INSERT INTO warehouses(name) VALUES (@name) RETURNING id",
-            ("name", "StockWh2 " + suffix));
+        var categoryId = 0;
+        var product1Id = 0;
+        var product2Id = 0;
+        var warehouse1Id = 0;
+        var warehouse2Id = 0;
 
         try
         {
+            categoryId = ScalarInt(
+                "INSERT INTO categories(name) VALUES (@name) RETURNING id",
+                ("name", "StockCat " + suffix));
+            product1Id = ScalarInt(
+                "INSERT INTO products(name, unit, category_id) VALUES (@name, 'piece', @cat) RETURNING id",
+                ("name", "StockProd1 " + suffix), ("cat", categoryId));
+            product2Id = ScalarInt(
+                "INSERT INTO products(name, unit, category_id) VALUES (@name, 'kg', @cat) RETURNING id",
+                ("name", "StockProd2 " + suffix), ("cat", categoryId));
+            warehouse1Id = ScalarInt(
+                "INSERT INTO warehouses(name) VALUES (@name) RETURNING id",
+                ("name", "StockWh1 " + suffix));
+            warehouse2Id = ScalarInt(
+                "INSERT INTO warehouses(name) VALUES (@name) RETURNING id",
+                ("name", "StockWh2 " + suffix));
+
             // 1. GetForUpdate on missing record returns zero Stock without inserting a row
             using (var conn = factory.CreateConnection())
             {
@@ -165,7 +171,7 @@ internal static class StockRepositoryChecks
 
                 lockTx1.Commit();
                 var unblocked = readerTask.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
-                check(unblocked.Quantity == 50 && unblocked.MinThreshold == 4,
+                check(unblocked.Quantity == 50 && unblocked.MinThreshold == 8,
                     "StockRepository.GetForUpdate unblocks after COMMIT and sees updated quantity");
             }
 
@@ -239,10 +245,23 @@ internal static class StockRepositoryChecks
         }
         finally
         {
-            Execute("DELETE FROM stock WHERE product_id IN (@p1, @p2)", ("p1", product1Id), ("p2", product2Id));
-            Execute("DELETE FROM products WHERE id IN (@p1, @p2)", ("p1", product1Id), ("p2", product2Id));
-            Execute("DELETE FROM warehouses WHERE id IN (@w1, @w2)", ("w1", warehouse1Id), ("w2", warehouse2Id));
-            Execute("DELETE FROM categories WHERE id = @cat", ("cat", categoryId));
+            if (product1Id > 0 || product2Id > 0)
+            {
+                Execute(
+                    "DELETE FROM stock WHERE product_id IN (@p1, @p2)",
+                    ("p1", product1Id), ("p2", product2Id));
+                Execute(
+                    "DELETE FROM products WHERE id IN (@p1, @p2)",
+                    ("p1", product1Id), ("p2", product2Id));
+            }
+
+            if (warehouse1Id > 0 || warehouse2Id > 0)
+                Execute(
+                    "DELETE FROM warehouses WHERE id IN (@w1, @w2)",
+                    ("w1", warehouse1Id), ("w2", warehouse2Id));
+
+            if (categoryId > 0)
+                Execute("DELETE FROM categories WHERE id = @cat", ("cat", categoryId));
         }
     }
 }

@@ -580,6 +580,7 @@ internal static partial class Program
         var errorText = Descendants<TextBlock>(failedBalancesView).Single(t => t.Name == "ErrorMessageText");
         Check(!string.IsNullOrWhiteSpace(failedBalances.ErrorMessage) &&
               failedBalances.IsEmpty &&
+              !failedBalances.CanManageMinThreshold &&
               errorText.Visibility == Visibility.Visible,
             "stock balances displays load error without crashing");
         Check(failedLogin.ErrorMessage is not null && !failedLogin.IsBusy && !unavailable.GetRequiredService<AuthenticatedUserContext>().IsAuthenticated, "connection failure handled by login VM without crash");

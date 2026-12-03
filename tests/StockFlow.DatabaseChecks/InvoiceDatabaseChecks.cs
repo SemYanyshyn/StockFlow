@@ -54,7 +54,7 @@ internal static class InvoiceDatabaseChecks
             Expect<DuplicateNumberException>(() => Insert(Movement("receipt", MovementType.Receipt, supplierId)),
                 error => error.Message == "Номер накладної вже існує", "duplicate number is translated");
             Expect<PostgresException>(() => Scalar("DELETE FROM products WHERE id = @id RETURNING id", ("id", productId)),
-                error => error.SqlState == PostgresErrorCodes.ForeignKeyViolation && error.ConstraintName == "stock_movements_product_id_fkey",
+                error => error.SqlState == "23001" && error.ConstraintName == "stock_movements_product_id_fkey",
                 "product with a movement cannot be deleted (RESTRICT)");
             Expect<InvalidOperationException>(() => StockMovementTypeColumn.Parse((string)Scalar("SELECT 'future_type'")),
                 error => error.Message == "Невідомий тип накладної.", "unknown database type is rejected by the read mapper");

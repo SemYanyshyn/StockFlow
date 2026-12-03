@@ -6,6 +6,8 @@ public interface ICurrentUserContext
 {
     User CurrentUser { get; }
 
+    bool IsAuthenticated => true;
+
     int UserId => CurrentUser.Id;
 
     UserRole Role => CurrentUser.Role;

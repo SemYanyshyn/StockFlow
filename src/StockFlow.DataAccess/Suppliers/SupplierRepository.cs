@@ -75,7 +75,7 @@ public sealed class SupplierRepository : ISupplierRepository
         using var command = new NpgsqlCommand("DELETE FROM suppliers WHERE id=@id", connection);
         command.Parameters.AddWithValue("id", id);
         try { return command.ExecuteNonQuery() == 1; }
-        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.ForeignKeyViolation or "23001")
         { throw new StockFlow.DataAccess.Products.RecordInUseException(); }
     }
 }
