@@ -15,7 +15,13 @@ internal static class SchemaConstraintChecks
             return command.ExecuteScalar();
         }
 
-        void Reject(string sql, string sqlState, string name, string? constraint = null, string? column = null)
+        void Reject(
+            string sql,
+            string sqlState,
+            string name,
+            string? constraint = null,
+            string? column = null,
+            string? alternateSqlState = null)
         {
             transaction.Save("schema_case");
             try
@@ -25,7 +31,7 @@ internal static class SchemaConstraintChecks
             }
             catch (PostgresException error)
             {
-                check(error.SqlState == sqlState &&
+                check((error.SqlState == sqlState || error.SqlState == alternateSqlState) &&
                     (constraint is null || error.ConstraintName == constraint) &&
                     (column is null || error.ColumnName == column),
                     $"{name} [SQLSTATE {error.SqlState}, {error.ConstraintName ?? error.ColumnName ?? "no constraint name"}]");
@@ -80,13 +86,16 @@ internal static class SchemaConstraintChecks
         void ForeignKey(string table, string row, string column, string parent, int parentId)
         {
             var constraint = $"{table}_{column}_fkey";
-            const string restrictViolation = "23001";
             Reject(Update(table, row, column, "-1"), PostgresErrorCodes.ForeignKeyViolation,
                 constraint + " rejects missing parent", constraint);
             check(Sql($"SELECT confdeltype = 'r' FROM pg_constraint WHERE conrelid = '{table}'::regclass AND conname = '{constraint}'") is true,
                 constraint + " declares ON DELETE RESTRICT");
-            Reject($"DELETE FROM {parent} WHERE id = {parentId}", restrictViolation,
-                constraint + " blocks parent deletion", constraint);
+            Reject(
+                $"DELETE FROM {parent} WHERE id = {parentId}",
+                PostgresErrorCodes.ForeignKeyViolation,
+                constraint + " blocks parent deletion",
+                constraint,
+                alternateSqlState: "23001");
         }
 
         try
