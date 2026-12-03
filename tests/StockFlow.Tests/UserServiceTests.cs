@@ -140,14 +140,29 @@ public sealed class UserServiceTests
     public void CreateTrimsIdentityHashesPasswordAndPreservesCaseSensitiveUsernameRule()
     {
         var (service, repository, hasher) = Create();
-        var user = service.Create(" NewUser ", " Новий Користувач ", "secret", UserRole.Employee);
+        var user = service.Create(" NewUser ", " Новий Користувач ", "secret88", UserRole.Employee);
         Assert.Equal("NewUser", user.Username); Assert.Equal("Новий Користувач", user.FullName);
         Assert.Empty(user.PasswordHash);
         Assert.Equal("encoded-password", repository.Users.Single(u => u.Id == user.Id).PasswordHash);
         Assert.Equal(1, hasher.Calls);
-        Assert.Equal(UserService.DuplicateMessage, Assert.Throws<ValidationException>(() => service.Create("NewUser", "Name", "secret", UserRole.Employee)).Message);
-        service.Create("newuser", "Name", "secret", UserRole.Employee);
+        Assert.Equal(UserService.DuplicateMessage, Assert.Throws<ValidationException>(() => service.Create("NewUser", "Name", "secret88", UserRole.Employee)).Message);
+        service.Create("newuser", "Name", "secret88", UserRole.Employee);
         Assert.Equal(4, repository.Users.Count);
+    }
+
+    [Fact]
+    public void CreateRejectsSevenCharactersBeforeHashingAndAcceptsEight()
+    {
+        var (service, repository, hasher) = Create();
+
+        var error = Assert.Throws<ValidationException>(() => service.Create("new", "New User", "1234567", UserRole.Employee));
+        Assert.Equal(UserService.PasswordTooShortMessage, error.Message);
+        Assert.Equal(0, hasher.Calls);
+        Assert.Equal(0, repository.Begins);
+
+        service.Create("new", "New User", "12345678", UserRole.Employee);
+        Assert.Equal(1, hasher.Calls);
+        Assert.Equal(1, repository.Commits);
     }
 
     [Theory]

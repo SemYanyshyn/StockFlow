@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Suppliers;
@@ -21,6 +22,7 @@ public static class ServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.AddStockFlowLogging();
+        services.TryAddSingleton(TimeProvider.System);
 
         // Lazy singleton stores configuration only. No shared connection or database access at startup.
         services.AddSingleton<DbConnectionFactory>(_ => new DbConnectionFactory(configuration));
@@ -35,7 +37,8 @@ public static class ServiceCollectionExtensions
         // Resolve the repository inside Login, so missing/invalid DB settings are shown in the login window.
         services.AddSingleton<AuthService>(sp => new AuthService(
             () => sp.GetRequiredService<IUserRepository>(), sp.GetRequiredService<IPasswordHasher>(),
-            sp.GetRequiredService<AuthenticatedUserContext>(), sp.GetRequiredService<ILogger<AuthService>>()));
+            sp.GetRequiredService<AuthenticatedUserContext>(), sp.GetRequiredService<ILogger<AuthService>>(),
+            sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ICategoryRepository, CategoryRepository>();
         services.AddSingleton<IProductRepository, ProductRepository>();
         services.AddSingleton<CategoryService>();

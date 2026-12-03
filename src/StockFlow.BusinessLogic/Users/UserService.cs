@@ -15,6 +15,7 @@ public sealed class UserService
     public const string SelfDeleteMessage = "Не можна видалити власний обліковий запис.";
     public const string InUseMessage = "Користувач має зареєстровані рухи товарів. Замість видалення заблокуйте обліковий запис.";
     public const string DuplicateMessage = "Користувач із таким логіном уже існує.";
+    public static readonly string PasswordTooShortMessage = $"Пароль має містити щонайменше {User.MinPasswordLength} символів.";
     public const string NotFoundMessage = "Користувача вже видалено. Оновіть список.";
     private readonly IUserRepository _repository;
     private readonly ICurrentUserContext _current;
@@ -69,6 +70,7 @@ public sealed class UserService
         var user = new User { Username = username?.Trim() ?? "", FullName = fullName?.Trim() ?? "", Role = role };
         ValidateIdentity(user);
         if (string.IsNullOrWhiteSpace(password)) throw new ValidationException("Пароль обов’язковий.");
+        if (password.Length < User.MinPasswordLength) throw new ValidationException(PasswordTooShortMessage);
         if (password.Length > User.MaxPasswordLength) throw new ValidationException($"Пароль не може перевищувати {User.MaxPasswordLength} символів.");
         user.PasswordHash = _hasher.Hash(password);
         using var transaction = Begin("create");
