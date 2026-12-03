@@ -214,7 +214,39 @@
           </DataGridTemplateColumn>
         </DataGrid.Columns>
       </DataGrid>
-<TextBlock Grid.Row="2" x:Name="EmptyStateText" Text="Записів про залишки не знайдено." HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource SecondaryTextBrush}" FontSize="15" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}"/><TextBlock Grid.Row="3" x:Name="ErrorMessageText" Text="{Binding ErrorMessage}" Foreground="{StaticResource CriticalTextBrush}" FontWeight="SemiBold" Margin="0,12,0,0"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding ErrorMessage}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+      <TextBlock Grid.Row="2"
+                 x:Name="EmptyStateText"
+                 Text="Записів про залишки не знайдено."
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Center"
+                 Foreground="{StaticResource SecondaryTextBrush}"
+                 FontSize="15"
+                 Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}"/>
+      <TextBlock Grid.Row="3"
+                 Text="Завантаження залишків..."
+                 Foreground="{StaticResource SecondaryTextBrush}"
+                 Margin="0,12,0,0"
+                 Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
+      <TextBlock Grid.Row="3"
+                 x:Name="ErrorMessageText"
+                 Text="{Binding ErrorMessage}"
+                 Foreground="{StaticResource CriticalTextBrush}"
+                 FontWeight="SemiBold"
+                 Margin="0,12,0,0">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock">
+            <Setter Property="Visibility" Value="Visible"/>
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding ErrorMessage}" Value="">
+                <Setter Property="Visibility" Value="Collapsed"/>
+              </DataTrigger>
+              <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                <Setter Property="Visibility" Value="Collapsed"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
     </Grid>
   </Grid>
 </UserControl>

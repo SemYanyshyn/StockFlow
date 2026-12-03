@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
-using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.BusinessLogic.Warehouses;
 using StockFlow.Domain;
@@ -13,12 +15,30 @@ public class WarehousesViewModel : ViewModelBase
 {
     private readonly WarehouseService _warehouseService;
     private readonly ICurrentUserContext _userContext;
+    private Task? _loadTask;
 
     public ObservableCollection<Warehouse> Warehouses { get; } = new();
     public ObservableCollection<Warehouse> FilteredWarehouses { get; } = new();
     public ObservableCollection<string> Locations { get; } = new();
 
-    public bool CanManage => _userContext.IsAdmin;
+    public bool CanManage => _userContext.IsAuthenticated && _userContext.IsAdmin;
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (SetProperty(ref _isBusy, value))
+            {
+                OpenCreateFormCommand.NotifyCanExecuteChanged();
+                OpenEditFormCommand.NotifyCanExecuteChanged();
+                CancelFormCommand.NotifyCanExecuteChanged();
+                SaveWarehouseCommand.NotifyCanExecuteChanged();
+                DeleteWarehouseCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    private bool _isBusy;
 
     private string _searchText = "";
     public string SearchText
@@ -107,11 +127,11 @@ public class WarehousesViewModel : ViewModelBase
 
     private Warehouse? _editingWarehouse;
 
-    public ICommand OpenCreateFormCommand { get; }
-    public ICommand OpenEditFormCommand { get; }
-    public ICommand CancelFormCommand { get; }
-    public ICommand SaveWarehouseCommand { get; }
-    public ICommand DeleteWarehouseCommand { get; }
+    public IRelayCommand OpenCreateFormCommand { get; }
+    public IRelayCommand<Warehouse> OpenEditFormCommand { get; }
+    public IRelayCommand CancelFormCommand { get; }
+    public IAsyncRelayCommand SaveWarehouseCommand { get; }
+    public IAsyncRelayCommand<Warehouse> DeleteWarehouseCommand { get; }
 
     public WarehousesViewModel(
         WarehouseService warehouseService,
@@ -120,44 +140,76 @@ public class WarehousesViewModel : ViewModelBase
         _warehouseService = warehouseService;
         _userContext = userContext;
 
-        OpenCreateFormCommand = new DelegateCommand(OpenCreateForm, () => CanManage);
-        OpenEditFormCommand = new DelegateCommand<Warehouse>(OpenEditForm, w => CanManage && w != null);
-        CancelFormCommand = new DelegateCommand(CancelForm);
-        SaveWarehouseCommand = new DelegateCommand(SaveWarehouse, () => CanManage);
-        DeleteWarehouseCommand = new DelegateCommand<Warehouse>(DeleteWarehouse, w => CanManage && w != null);
+        OpenCreateFormCommand = new RelayCommand(OpenCreateForm, () => CanManage && !IsBusy);
+        OpenEditFormCommand = new RelayCommand<Warehouse>(OpenEditForm, w => CanManage && !IsBusy && w is not null);
+        CancelFormCommand = new RelayCommand(CancelForm, () => !IsBusy);
+        SaveWarehouseCommand = new AsyncRelayCommand(SaveWarehouseAsync, () => CanManage && !IsBusy);
+        DeleteWarehouseCommand = new AsyncRelayCommand<Warehouse>(
+            DeleteWarehouseAsync,
+            w => CanManage && !IsBusy && w is not null);
 
-        LoadWarehouses();
+        _ = LoadAsync();
     }
 
-    private void LoadWarehouses()
+    public Task LoadAsync()
     {
+        if (_loadTask is { IsCompleted: false })
+            return _loadTask;
+
+        _loadTask = LoadWarehousesAsync();
+        return _loadTask;
+    }
+
+    private async Task LoadWarehousesAsync()
+    {
+        if (IsBusy)
+            return;
+
+        IsBusy = true;
         try
         {
             ErrorMessage = "";
-            Warehouses.Clear();
-            foreach (var w in _warehouseService.GetAll())
-                Warehouses.Add(w);
-
-            Locations.Clear();
-            Locations.Add("Усі");
-            foreach (var city in Warehouses
-                         .Select(w => GetCity(w.Address))
-                         .Where(c => !string.IsNullOrEmpty(c))
-                         .Distinct()
-                         .OrderBy(x => x))
-            {
-                Locations.Add(city);
-            }
-
-            if (!Locations.Contains(SelectedLocation))
-                SelectedLocation = "Усі";
-
-            ApplyFilter();
+            var warehouses = await Task.Run(_warehouseService.GetAll);
+            SetWarehouses(warehouses);
         }
-        catch (Exception ex)
+        catch (Exception error)
         {
-            ErrorMessage = ex.Message;
+            ErrorMessage = GetUserFacingErrorMessage(error, "Не вдалося завантажити список складів.");
         }
+        finally
+        {
+            IsBusy = false;
+            _loadTask = null;
+        }
+    }
+
+    private async Task RefreshWarehousesAsync()
+    {
+        var warehouses = await Task.Run(_warehouseService.GetAll);
+        SetWarehouses(warehouses);
+    }
+
+    private void SetWarehouses(IReadOnlyList<Warehouse> warehouses)
+    {
+        Warehouses.Clear();
+        foreach (var warehouse in warehouses)
+            Warehouses.Add(warehouse);
+
+        Locations.Clear();
+        Locations.Add("Усі");
+        foreach (var city in Warehouses
+                     .Select(warehouse => GetCity(warehouse.Address))
+                     .Where(city => !string.IsNullOrEmpty(city))
+                     .Distinct()
+                     .OrderBy(city => city))
+        {
+            Locations.Add(city);
+        }
+
+        if (!Locations.Contains(SelectedLocation))
+            SelectedLocation = "Усі";
+
+        ApplyFilter();
     }
 
     private void ApplyFilter()
@@ -183,6 +235,9 @@ public class WarehousesViewModel : ViewModelBase
 
     private void OpenCreateForm()
     {
+        if (!CanManage || IsBusy)
+            return;
+
         _editingWarehouse = null;
         ErrorMessage = "";
         FormTitle = "Додати склад";
@@ -193,7 +248,7 @@ public class WarehousesViewModel : ViewModelBase
 
     private void OpenEditForm(Warehouse? warehouse)
     {
-        if (warehouse == null) return;
+        if (warehouse == null || !CanManage || IsBusy) return;
         _editingWarehouse = warehouse;
         ErrorMessage = "";
         FormTitle = "Редагувати склад";
@@ -211,8 +266,11 @@ public class WarehousesViewModel : ViewModelBase
         FormAddress = "";
     }
 
-    private void SaveWarehouse()
+    private async Task SaveWarehouseAsync()
     {
+        if (!CanManage || IsBusy)
+            return;
+
         ErrorMessage = "";
 
         if (string.IsNullOrWhiteSpace(FormName))
@@ -221,31 +279,51 @@ public class WarehousesViewModel : ViewModelBase
             return;
         }
 
+        IsBusy = true;
         try
         {
-            if (_editingWarehouse == null)
+            var editingWarehouse = _editingWarehouse;
+            var name = FormName;
+            var address = FormAddress;
+            if (editingWarehouse is null)
             {
-                _warehouseService.Add(FormName, FormAddress);
+                await Task.Run(() => _warehouseService.Add(name, address));
             }
             else
             {
-                _editingWarehouse.Name = FormName.Trim();
-                _editingWarehouse.Address = string.IsNullOrWhiteSpace(FormAddress) ? null : FormAddress.Trim();
-                _warehouseService.Update(_editingWarehouse);
+                var updatedWarehouse = new Warehouse
+                {
+                    Id = editingWarehouse.Id,
+                    Name = name,
+                    Address = address
+                };
+                await Task.Run(() => _warehouseService.Update(updatedWarehouse));
             }
 
-            LoadWarehouses();
             CancelForm();
+            await RefreshWarehousesAsync();
         }
-        catch (Exception ex)
+        catch (ValidationException error)
         {
-            ErrorMessage = ex.Message;
+            ErrorMessage = error.Message;
+        }
+        catch (InvalidOperationException error)
+        {
+            ErrorMessage = error.Message;
+        }
+        catch (Exception error)
+        {
+            ErrorMessage = GetUserFacingErrorMessage(error, "Не вдалося зберегти склад.");
+        }
+        finally
+        {
+            IsBusy = false;
         }
     }
 
-    private void DeleteWarehouse(Warehouse? warehouse)
+    private async Task DeleteWarehouseAsync(Warehouse? warehouse)
     {
-        if (warehouse == null || !CanManage) return;
+        if (warehouse == null || !CanManage || IsBusy) return;
 
         var result = MessageBox.Show(
             $"Видалити склад «{warehouse.Name}»?",
@@ -255,57 +333,24 @@ public class WarehousesViewModel : ViewModelBase
 
         if (result != MessageBoxResult.Yes) return;
 
+        IsBusy = true;
         try
         {
             ErrorMessage = "";
-            _warehouseService.Delete(warehouse.Id);
-            LoadWarehouses();
+            await Task.Run(() => _warehouseService.Delete(warehouse.Id));
+            await RefreshWarehousesAsync();
         }
-        catch (Exception ex)
+        catch (InvalidOperationException error)
         {
-            ErrorMessage = ex.Message;
+            ErrorMessage = error.Message;
         }
-    }
-
-    private sealed class DelegateCommand : ICommand
-    {
-        private readonly Action _execute;
-        private readonly Func<bool>? _canExecute;
-
-        public event EventHandler? CanExecuteChanged
+        catch (Exception error)
         {
-            add => CommandManager.RequerySuggested += value;
-            remove => CommandManager.RequerySuggested -= value;
+            ErrorMessage = GetUserFacingErrorMessage(error, "Не вдалося видалити склад.");
         }
-
-        public DelegateCommand(Action execute, Func<bool>? canExecute = null)
+        finally
         {
-            _execute = execute;
-            _canExecute = canExecute;
+            IsBusy = false;
         }
-
-        public bool CanExecute(object? parameter) => _canExecute?.Invoke() ?? true;
-        public void Execute(object? parameter) => _execute();
-    }
-
-    private sealed class DelegateCommand<T> : ICommand
-    {
-        private readonly Action<T?> _execute;
-        private readonly Func<T?, bool>? _canExecute;
-
-        public event EventHandler? CanExecuteChanged
-        {
-            add => CommandManager.RequerySuggested += value;
-            remove => CommandManager.RequerySuggested -= value;
-        }
-
-        public DelegateCommand(Action<T?> execute, Func<T?, bool>? canExecute = null)
-        {
-            _execute = execute;
-            _canExecute = canExecute;
-        }
-
-        public bool CanExecute(object? parameter) => _canExecute?.Invoke((T?)parameter) ?? true;
-        public void Execute(object? parameter) => _execute((T?)parameter);
     }
 }

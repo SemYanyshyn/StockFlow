@@ -16,12 +16,27 @@ public class StockBalancesViewModel : ViewModelBase
     private readonly StockService _stockService;
     private readonly WarehouseService _warehouseService;
     private readonly List<StockBalanceRowItem> _allRows = new();
+    private Task? _loadTask;
 
     public ObservableCollection<StockBalanceRowItem> FilteredRows { get; } = new();
     public ObservableCollection<Warehouse> Warehouses { get; } = new();
-    public bool IsEmpty => FilteredRows.Count == 0;
+    public bool IsEmpty => !IsBusy && FilteredRows.Count == 0;
     public bool CanManageMinThreshold { get; }
-    public IRelayCommand SaveMinThresholdCommand { get; }
+    public IAsyncRelayCommand SaveMinThresholdCommand { get; }
+
+    private bool _isBusy;
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (SetProperty(ref _isBusy, value))
+            {
+                OnPropertyChanged(nameof(IsEmpty));
+                SaveMinThresholdCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
 
     public const string InvalidMinThresholdInputMessage =
         "Введіть ціле невід'ємне значення мінімальної норми.";
@@ -125,42 +140,64 @@ public class StockBalancesViewModel : ViewModelBase
         _stockService = stockService;
         _warehouseService = warehouseService;
         CanManageMinThreshold = currentUser.IsAuthenticated && currentUser.IsAdmin;
-        SaveMinThresholdCommand = new RelayCommand(
-            SaveMinThreshold,
-            () => CanManageMinThreshold && SelectedRow is not null);
+        SaveMinThresholdCommand = new AsyncRelayCommand(
+            SaveMinThresholdAsync,
+            () => CanManageMinThreshold && SelectedRow is not null && !IsBusy);
 
-        LoadData();
+        _ = LoadAsync();
     }
 
-    private void LoadData()
+    public Task LoadAsync()
     {
+        if (_loadTask is { IsCompleted: false })
+            return _loadTask;
+
+        _loadTask = LoadDataAsync();
+        return _loadTask;
+    }
+
+    private async Task LoadDataAsync()
+    {
+        if (IsBusy)
+            return;
+
+        IsBusy = true;
         try
         {
             ErrorMessage = string.Empty;
 
+            var data = await Task.Run(() => (_warehouseService.GetAll(), _stockService.GetRows()));
             Warehouses.Clear();
             var allOption = new Warehouse { Id = 0, Name = "Усі склади" };
             Warehouses.Add(allOption);
-            foreach (var warehouse in _warehouseService.GetAll())
+            foreach (var warehouse in data.Item1)
             {
                 Warehouses.Add(warehouse);
             }
 
             _selectedWarehouse = allOption;
             OnPropertyChanged(nameof(SelectedWarehouse));
-
-            ReloadRows();
+            SetRows(data.Item2);
         }
-        catch (Exception ex)
+        catch (Exception error)
         {
-            ErrorMessage = ex.Message;
+            ErrorMessage = GetUserFacingErrorMessage(error, "Не вдалося завантажити залишки.");
+            _allRows.Clear();
             FilteredRows.Clear();
             OnPropertyChanged(nameof(IsEmpty));
         }
+        finally
+        {
+            IsBusy = false;
+            _loadTask = null;
+        }
     }
 
-    private void SaveMinThreshold()
+    private async Task SaveMinThresholdAsync()
     {
+        if (IsBusy)
+            return;
+
         ErrorMessage = string.Empty;
         if (SelectedRow is not { } selectedRow)
         {
@@ -175,10 +212,13 @@ public class StockBalancesViewModel : ViewModelBase
             return;
         }
 
+        IsBusy = true;
         try
         {
-            _stockService.UpdateMinThreshold(selectedRow.ProductId, selectedRow.WarehouseId, minThreshold);
-            ReloadRows(selectedRow.ProductId, selectedRow.WarehouseId);
+            await Task.Run(() =>
+                _stockService.UpdateMinThreshold(selectedRow.ProductId, selectedRow.WarehouseId, minThreshold));
+            var rows = await Task.Run(() => _stockService.GetRows());
+            SetRows(rows, selectedRow.ProductId, selectedRow.WarehouseId);
         }
         catch (ValidationException error)
         {
@@ -188,16 +228,23 @@ public class StockBalancesViewModel : ViewModelBase
         {
             ErrorMessage = error.Message;
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            ErrorMessage = "Не вдалося зберегти мінімальну норму запасу.";
+            ErrorMessage = GetUserFacingErrorMessage(error, "Не вдалося зберегти мінімальну норму запасу.");
+        }
+        finally
+        {
+            IsBusy = false;
         }
     }
 
-    private void ReloadRows(int? selectedProductId = null, int? selectedWarehouseId = null)
+    private void SetRows(
+        IReadOnlyList<StockBalanceRowDto> rows,
+        int? selectedProductId = null,
+        int? selectedWarehouseId = null)
     {
         _allRows.Clear();
-        foreach (var row in _stockService.GetRows())
+        foreach (var row in rows)
         {
             _allRows.Add(new StockBalanceRowItem(
                 ProductId: row.ProductId,
