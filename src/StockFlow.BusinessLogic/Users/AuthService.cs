@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.BusinessLogic.Products;
-using StockFlow.DataAccess;
 using StockFlow.DataAccess.Users;
 using StockFlow.Domain;
 
@@ -55,7 +54,7 @@ public sealed class AuthService
         {
             user = _repository().GetByUsername(login);
         }
-        catch (Exception error) when (error is not DatabaseOpenException)
+        catch (Exception error) when (!DatabaseDiagnostics.IsLoggedOpenFailure(error))
         {
             _logger.LogError("Login database lookup failed ({ErrorType})", error.GetType().Name);
             throw;

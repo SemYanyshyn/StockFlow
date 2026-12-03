@@ -1,10 +1,10 @@
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Suppliers;
 using StockFlow.BusinessLogic.Users;
-using StockFlow.DataAccess;
 using StockFlow.Domain;
 using StockFlow.UI.Services;
 
@@ -246,7 +246,7 @@ public sealed class SuppliersViewModel : ViewModelBase
 
     private void LogUnexpectedError(Exception error, string operation)
     {
-        if (error is not DatabaseOpenException)
+        if (!DatabaseDiagnostics.IsLoggedOpenFailure(error))
             _logger.LogError("Supplier screen {Operation} failed ({ErrorType})", operation, error.GetType().Name);
     }
 

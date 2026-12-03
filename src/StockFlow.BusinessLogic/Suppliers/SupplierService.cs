@@ -36,11 +36,11 @@ public sealed class SupplierService
 
     public Supplier Add(string? name, string? phone = null, string? email = null)
     {
-        EnsureAdmin("add");
+        var actorId = EnsureAdmin("add");
 
         var supplier = Build(name, phone, email);
         supplier.Id = _repository.Add(supplier);
-        LogChange("add", supplier.Id);
+        LogChange("add", actorId, supplier.Id);
         return supplier;
     }
 
@@ -75,17 +75,17 @@ public sealed class SupplierService
 
     public Supplier Update(int id, string? name, string? phone = null, string? email = null)
     {
-        EnsureAdmin("edit", id);
+        var actorId = EnsureAdmin("edit", id);
         var supplier = Build(name, phone, email);
         supplier.Id = id;
         if (!_repository.Update(supplier)) throw new ValidationException("Постачальника вже видалено. Оновіть список.");
-        LogChange("edit", id);
+        LogChange("edit", actorId, id);
         return supplier;
     }
 
     public void Delete(int id)
     {
-        EnsureAdmin("delete", id);
+        var actorId = EnsureAdmin("delete", id);
         try
         {
             if (!_repository.Delete(id)) throw new ValidationException("Постачальника вже видалено. Оновіть список.");
@@ -93,24 +93,25 @@ public sealed class SupplierService
         catch (RecordInUseException)
         {
             _logger.LogWarning("Supplier {SupplierId} delete denied for administrator {ActorId}: movement history exists",
-                id, _currentUser.UserId);
+                id, actorId);
             throw new ValidationException("Неможливо видалити постачальника з рухами товарів.");
         }
-        LogChange("delete", id);
+        LogChange("delete", actorId, id);
     }
 
-    private void EnsureAdmin(string operation, int? supplierId = null)
+    private int EnsureAdmin(string operation, int? supplierId = null)
     {
-        if (_currentUser.IsAuthenticated && _currentUser.IsAdmin)
-            return;
+        var actor = _currentUser.IsAuthenticated ? _currentUser.CurrentUser : null;
+        if (actor?.Role == UserRole.Admin)
+            return actor.Id;
         _logger.LogWarning("Supplier {Operation} denied for actor {ActorId}, supplier {SupplierId}: admin role required",
-            operation, _currentUser.IsAuthenticated ? _currentUser.UserId : null, supplierId);
+            operation, actor?.Id, supplierId);
         throw new ValidationException(AdminOnlyMessage);
     }
 
-    private void LogChange(string operation, int id) =>
+    private void LogChange(string operation, int actorId, int id) =>
         _logger.LogInformation("Supplier {Operation} completed by administrator {ActorId}, supplier {SupplierId}",
-            operation, _currentUser.UserId, id);
+            operation, actorId, id);
 
     public static IReadOnlyList<Supplier> Filter(IEnumerable<Supplier> suppliers, string? query)
     {
