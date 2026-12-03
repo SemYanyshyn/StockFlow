@@ -6,8 +6,7 @@ public sealed class StockMovementNumberRepository(DbConnectionFactory connection
 {
     public string Reserve()
     {
-        using var connection = connections.CreateConnection();
-        connection.Open();
+        using var connection = connections.OpenConnection();
         // nextval is atomic between sessions. The ID sequence can have gaps when forms are cancelled.
         // Existing manually named invoices may use the same format, so skip names already in the table.
         using var command = new NpgsqlCommand("""

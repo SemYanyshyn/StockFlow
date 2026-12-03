@@ -1,4 +1,7 @@
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Suppliers;
 using StockFlow.BusinessLogic.Users;
@@ -14,6 +17,7 @@ public sealed class SuppliersViewModel : ViewModelBase
 
     private readonly SupplierService _service;
     private readonly IConfirmationService _confirmation;
+    private readonly ILogger<SuppliersViewModel> _logger;
     private int? _editingId;
     public string EditorTitle => _editingId.HasValue ? "Редагування постачальника" : "Новий постачальник";
     private IReadOnlyList<Supplier> _allSuppliers = Array.Empty<Supplier>();
@@ -27,13 +31,15 @@ public sealed class SuppliersViewModel : ViewModelBase
     private bool _isEditorOpen;
     private bool _isEmpty;
 
-    public SuppliersViewModel(SupplierService service, ICurrentUserContext user, IConfirmationService confirmation)
+    public SuppliersViewModel(SupplierService service, ICurrentUserContext user, IConfirmationService confirmation,
+        ILogger<SuppliersViewModel>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(confirmation);
         _service = service;
         _confirmation = confirmation;
+        _logger = logger ?? NullLogger<SuppliersViewModel>.Instance;
         CanManage = user.IsAdmin;
 
         AddCommand = new AsyncRelayCommand(AddAsync);
@@ -117,10 +123,10 @@ public sealed class SuppliersViewModel : ViewModelBase
 
         await ExecuteSafelyAsync(
             async () => _allSuppliers = await Task.Run(_service.GetAll),
-            _ =>
+            error =>
             {
                 _allSuppliers = Array.Empty<Supplier>();
-                ErrorMessage = LoadErrorText;
+                ErrorMessage = ReportError(error, "load", LoadErrorText);
             },
             onStarting: () =>
             {
@@ -178,9 +184,9 @@ public sealed class SuppliersViewModel : ViewModelBase
             IsBusy = false;
             return;
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            ErrorMessage = SaveErrorText;
+            ErrorMessage = ReportError(error, "save", SaveErrorText);
             IsBusy = false;
             return;
         }
@@ -190,10 +196,11 @@ public sealed class SuppliersViewModel : ViewModelBase
         {
             _allSuppliers = await Task.Run(_service.GetAll);
         }
-        catch (Exception)
+        catch (Exception error)
         {
             // The write succeeded. Keep the saved record visible even if refresh fails.
             _allSuppliers = _allSuppliers.Where(s => s.Id != added.Id).Append(added).OrderBy(s => s.Name).ToArray();
+            LogUnexpectedError(error, "refresh after save");
             ErrorMessage = "Постачальника збережено, але оновити список з бази не вдалося.";
         }
         finally
@@ -219,6 +226,7 @@ public sealed class SuppliersViewModel : ViewModelBase
     {
         if (!CanManage || IsBusy || supplier is null) return;
         if (!_confirmation.Confirm($"Видалити постачальника «{supplier.Name}»?")) return;
+
         await ExecuteSafelyAsync(
             async () =>
             {
@@ -228,7 +236,7 @@ public sealed class SuppliersViewModel : ViewModelBase
             },
             error => ErrorMessage = error is ValidationException validationError
                 ? validationError.Message
-                : SaveErrorText,
+                : ReportError(error, "delete", SaveErrorText),
             onStarting: () =>
             {
                 IsBusy = true;
@@ -239,6 +247,18 @@ public sealed class SuppliersViewModel : ViewModelBase
                 IsBusy = false;
                 ApplyFilter();
             });
+    }
+
+    private string ReportError(Exception error, string operation, string fallback)
+    {
+        LogUnexpectedError(error, operation);
+        return GetUserFacingErrorMessage(error, fallback);
+    }
+
+    private void LogUnexpectedError(Exception error, string operation)
+    {
+        if (!DatabaseDiagnostics.IsLoggedOpenFailure(error))
+            _logger.LogError("Supplier screen {Operation} failed ({ErrorType})", operation, error.GetType().Name);
     }
 
     private void ApplyFilter()

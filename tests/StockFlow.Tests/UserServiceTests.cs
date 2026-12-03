@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.DataAccess.Products;
@@ -9,6 +10,11 @@ namespace StockFlow.Tests;
 
 public sealed class UserServiceTests
 {
+    private sealed class MutableContext : ICurrentUserContext
+    {
+        public User CurrentUser { get; } = new() { Id = 1, Role = UserRole.Admin };
+    }
+
     private sealed class Hasher : IPasswordHasher
     {
         public int Calls { get; private set; }
@@ -24,6 +30,7 @@ public sealed class UserServiceTests
         };
         public HashSet<int> Movements { get; } = new();
         public bool ForeignKeyFailure { get; set; }
+        public Action? BeforeCommit { get; set; }
         public int Commits { get; private set; }
         public int Begins { get; private set; }
         public int Disposals { get; private set; }
@@ -64,7 +71,13 @@ public sealed class UserServiceTests
                 if (_repository.ForeignKeyFailure) throw new RecordInUseException();
                 return _snapshot.RemoveAll(u => u.Id == id) == 1;
             }
-            public void Commit() { _repository.Users.Clear(); _repository.Users.AddRange(_snapshot); _repository.Commits++; }
+            public void Commit()
+            {
+                _repository.BeforeCommit?.Invoke();
+                _repository.Users.Clear();
+                _repository.Users.AddRange(_snapshot);
+                _repository.Commits++;
+            }
             public void Dispose() => _repository.Disposals++;
         }
     }
@@ -75,17 +88,100 @@ public sealed class UserServiceTests
     }
 
     [Fact]
+    public void UserAuditLogsOnlyCommittedChangesWithActorAndTarget()
+    {
+        const string password = "Audit-Only-Password";
+        var repository = new Repository();
+        var logger = new FakeLogger<UserService>();
+        var service = new UserService(repository, new TemporaryUserContext(UserRole.Admin), new Hasher(), logger);
+        repository.BeforeCommit = () => Assert.Equal(repository.Commits, logger.At(LogLevel.Information).Count());
+
+        var user = service.Create("audit", "Audit Test", password, UserRole.Employee);
+        service.Update(user.Id, "Edited", UserRole.Employee);
+        service.SetActive(user.Id, false);
+        service.SetActive(user.Id, true);
+        service.Delete(user.Id);
+
+        Assert.Equal(new[] { "create", "edit", "block", "unblock", "delete" },
+            logger.At(LogLevel.Information).Select(entry => entry.Message.Split(' ')[1]));
+        Assert.All(logger.Entries, entry =>
+        {
+            Assert.Contains($"administrator 1, target {user.Id}", entry.Message);
+            Assert.DoesNotContain(password, entry.Message);
+            Assert.DoesNotContain("encoded-password", entry.Message);
+            Assert.Null(entry.Exception);
+        });
+        repository.BeforeCommit = () => throw new InvalidOperationException();
+        Assert.Throws<InvalidOperationException>(() => service.Create("uncommitted", "Uncommitted", password, UserRole.Employee));
+        Assert.Equal(5, logger.Entries.Count);
+        Assert.Null(repository.GetByUsername("uncommitted"));
+    }
+
+    [Fact]
+    public void UserAuditRetainsTheActorAuthorizedAtTheStartOfTheTransaction()
+    {
+        var repository = new Repository();
+        var logger = new FakeLogger<UserService>();
+        var context = new MutableContext();
+        var service = new UserService(repository, context, new Hasher(), logger);
+        repository.BeforeCommit = () => context.CurrentUser.Id = 99;
+
+        service.Update(2, "Edited", UserRole.Employee);
+
+        Assert.Contains("administrator 1, target 2", Assert.Single(logger.At(LogLevel.Information)).Message);
+    }
+
+    [Fact]
+    public void UserAuditWarnsForRoleSelfActionsDuplicateAndLastAdmin()
+    {
+        var repository = new Repository();
+        var logger = new FakeLogger<UserService>();
+        var service = new UserService(repository, new TemporaryUserContext(UserRole.Admin), new Hasher(), logger);
+        var employee = new UserService(repository, new TemporaryUserContext(UserRole.Employee), new Hasher(), logger);
+
+        Assert.Throws<ValidationException>(() => employee.Delete(2));
+        Assert.Throws<ValidationException>(() => service.SetActive(1, false));
+        Assert.Throws<ValidationException>(() => service.Delete(1));
+        Assert.Throws<ValidationException>(() => service.Create("admin", "Duplicate", "Audit-Only-Password", UserRole.Employee));
+        Assert.Throws<ValidationException>(() => service.Update(1, "Demoted", UserRole.Employee));
+        repository.Users[0].IsActive = false;
+        Assert.Throws<ValidationException>(() => service.Delete(2));
+
+        Assert.Equal(new[] { "admin role required", "self-block", "self-delete", "duplicate login", "last active admin", "active admin role required" },
+            logger.At(LogLevel.Warning).Select(entry => entry.Message.Split(": ")[^1]));
+        Assert.Equal(6, logger.Entries.Count);
+        Assert.Contains("target 2", logger.Entries[0].Message);
+        Assert.Contains("actor 1, target 1", logger.Entries[1].Message);
+        Assert.Equal(0, repository.Commits);
+    }
+
+    [Fact]
     public void CreateTrimsIdentityHashesPasswordAndPreservesCaseSensitiveUsernameRule()
     {
         var (service, repository, hasher) = Create();
-        var user = service.Create(" NewUser ", " Новий Користувач ", "secret", UserRole.Employee);
+        var user = service.Create(" NewUser ", " Новий Користувач ", "secret88", UserRole.Employee);
         Assert.Equal("NewUser", user.Username); Assert.Equal("Новий Користувач", user.FullName);
         Assert.Empty(user.PasswordHash);
         Assert.Equal("encoded-password", repository.Users.Single(u => u.Id == user.Id).PasswordHash);
         Assert.Equal(1, hasher.Calls);
-        Assert.Equal(UserService.DuplicateMessage, Assert.Throws<ValidationException>(() => service.Create("NewUser", "Name", "secret", UserRole.Employee)).Message);
-        service.Create("newuser", "Name", "secret", UserRole.Employee);
+        Assert.Equal(UserService.DuplicateMessage, Assert.Throws<ValidationException>(() => service.Create("NewUser", "Name", "secret88", UserRole.Employee)).Message);
+        service.Create("newuser", "Name", "secret88", UserRole.Employee);
         Assert.Equal(4, repository.Users.Count);
+    }
+
+    [Fact]
+    public void CreateRejectsSevenCharactersBeforeHashingAndAcceptsEight()
+    {
+        var (service, repository, hasher) = Create();
+
+        var error = Assert.Throws<ValidationException>(() => service.Create("new", "New User", "1234567", UserRole.Employee));
+        Assert.Equal(UserService.PasswordTooShortMessage, error.Message);
+        Assert.Equal(0, hasher.Calls);
+        Assert.Equal(0, repository.Begins);
+
+        service.Create("new", "New User", "12345678", UserRole.Employee);
+        Assert.Equal(1, hasher.Calls);
+        Assert.Equal(1, repository.Commits);
     }
 
     [Theory]

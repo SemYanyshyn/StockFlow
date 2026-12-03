@@ -124,6 +124,9 @@ void CleanupTestData()
 Task RunInvoiceConcurrency(AuthenticatedUserContext employee) =>
     InvoiceConcurrencyChecks.RunAsync(factory, new StockRepository(factory), employee, Check);
 
+Task RunStockMovementConcurrency(AuthenticatedUserContext employee) =>
+    StockMovementConcurrencyChecks.RunAsync(factory, new StockRepository(factory), employee, Check);
+
 if (args is ["--invoice-concurrency-only"])
 {
     var concurrencyEmployee = new AuthenticatedUserContext();
@@ -153,6 +156,7 @@ try
     employeeAuth.Login("employee", "EmployeeDemo!2026");
     Check(employeeContext.IsAuthenticated, "unblocking restores login");
     await RunInvoiceConcurrency(employeeContext);
+    await RunStockMovementConcurrency(employeeContext);
     ExpectValidation(() => new UserService(users, employeeContext, hasher).GetAll(), UserService.AdminOnlyMessage);
     ExpectValidation(() => userService.SetActive(adminId, false), UserService.SelfBlockMessage);
     ExpectValidation(() => userService.Delete(adminId), UserService.SelfDeleteMessage);
