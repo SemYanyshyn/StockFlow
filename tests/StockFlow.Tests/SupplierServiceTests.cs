@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Suppliers;
 using StockFlow.BusinessLogic.Users;
@@ -55,6 +56,40 @@ public sealed class SupplierServiceTests
     public void MissingRepositoryIsRejected() =>
         Assert.Throws<ArgumentNullException>(() =>
             new SupplierService(null!, new TemporaryUserContext(UserRole.Admin)));
+
+    [Fact]
+    public void SupplierAuditLogsWritesAndDenialsWithoutContactData()
+    {
+        var repository = new FakeSupplierRepository();
+        var logger = new FakeLogger<SupplierService>();
+        var admin = new SupplierService(repository, new TemporaryUserContext(UserRole.Admin), logger);
+        var employee = new SupplierService(repository, new TemporaryUserContext(UserRole.Employee), logger);
+
+        var supplier = admin.Add("Private Supplier", "12345678", "private@example.test");
+        admin.Update(supplier.Id, "Updated", "12345678", "private@example.test");
+        Assert.Throws<ValidationException>(() => employee.Add("Denied"));
+        Assert.Throws<ValidationException>(() => employee.Update(supplier.Id, "Denied"));
+        Assert.Throws<ValidationException>(() => employee.Delete(supplier.Id));
+        repository.InUse = true;
+        Assert.Throws<ValidationException>(() => admin.Delete(supplier.Id));
+        repository.InUse = false;
+        admin.Delete(supplier.Id);
+
+        Assert.Equal(new[] { "add", "edit", "delete" },
+            logger.At(LogLevel.Information).Select(entry => entry.Message.Split(' ')[1]));
+        Assert.All(logger.At(LogLevel.Information), entry =>
+            Assert.Contains($"administrator 1, supplier {supplier.Id}", entry.Message));
+        Assert.Equal(3, logger.At(LogLevel.Warning).Count(entry => entry.Message.Contains("admin role required")));
+        Assert.Contains($"Supplier {supplier.Id} delete denied",
+            Assert.Single(logger.At(LogLevel.Warning), entry => entry.Message.Contains("movement history")).Message);
+        Assert.All(logger.Entries, entry =>
+        {
+            Assert.DoesNotContain("Private Supplier", entry.Message);
+            Assert.DoesNotContain("12345678", entry.Message);
+            Assert.DoesNotContain("private@example.test", entry.Message);
+            Assert.Null(entry.Exception);
+        });
+    }
 
     [Fact]
     public void MissingUserContextIsRejected() =>

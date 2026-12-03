@@ -13,8 +13,7 @@ public sealed class StockReportingQueryRepository : IStockReportingQueryReposito
 
     public IReadOnlyList<StockBalanceQueryRow> GetStockBalances(int? warehouseId = null)
     {
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
 
         using var command = connection.CreateCommand();
         var warehouseFilter = warehouseId.HasValue
@@ -60,8 +59,7 @@ public sealed class StockReportingQueryRepository : IStockReportingQueryReposito
         DateTime? dateTo,
         int? warehouseId = null)
     {
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
 
         using var command = connection.CreateCommand();
         var conditions = new List<string>();
