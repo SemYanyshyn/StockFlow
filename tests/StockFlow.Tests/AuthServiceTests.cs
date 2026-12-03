@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.DataAccess.Users;
@@ -8,6 +9,41 @@ namespace StockFlow.Tests;
 
 public sealed class AuthServiceTests
 {
+    [Fact]
+    public void LoginLogsOutcomesWithoutCredentialsOrProviderException()
+    {
+        const string password = "Audit-Only-Password";
+        var hasher = new Pbkdf2PasswordHasher();
+        var hash = hasher.Hash(password);
+        var user = new User { Id = 42, Username = "demo", PasswordHash = hash };
+        var repository = new Repository { User = user };
+        var logger = new FakeLogger<AuthService>();
+        var databaseFailed = false;
+        var auth = new AuthService(
+            () => databaseFailed ? throw new InvalidOperationException(hash) : repository,
+            hasher, new AuthenticatedUserContext(), logger);
+
+        auth.Login("demo", password);
+        Assert.Throws<ValidationException>(() => auth.Login("demo", "Wrong-Password"));
+        user.IsActive = false;
+        Assert.Throws<ValidationException>(() => auth.Login("demo", password));
+        databaseFailed = true;
+        Assert.Throws<InvalidOperationException>(() => auth.Login("demo", password));
+
+        Assert.Collection(logger.Entries,
+            entry => Assert.Equal((LogLevel.Information, "Login succeeded for user 42"), (entry.Level, entry.Message)),
+            entry => Assert.Equal((LogLevel.Warning, "Login denied: invalid credentials"), (entry.Level, entry.Message)),
+            entry => Assert.Equal((LogLevel.Warning, "Login denied for blocked user 42"), (entry.Level, entry.Message)),
+            entry => Assert.Equal((LogLevel.Error, "Login database lookup failed (InvalidOperationException)"), (entry.Level, entry.Message)));
+        Assert.All(logger.Entries, entry =>
+        {
+            Assert.DoesNotContain(password, entry.Message);
+            Assert.DoesNotContain("Wrong-Password", entry.Message);
+            Assert.DoesNotContain(hash, entry.Message);
+            Assert.Null(entry.Exception);
+        });
+    }
+
     private sealed class Repository : IUserRepository
     {
         public IReadOnlyList<User> GetAll() => User is null ? Array.Empty<User>() : new[] { User };

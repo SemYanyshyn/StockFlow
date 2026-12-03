@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Suppliers;
 using StockFlow.BusinessLogic.Users;
@@ -34,7 +35,7 @@ public static class ServiceCollectionExtensions
         // Resolve the repository inside Login, so missing/invalid DB settings are shown in the login window.
         services.AddSingleton<AuthService>(sp => new AuthService(
             () => sp.GetRequiredService<IUserRepository>(), sp.GetRequiredService<IPasswordHasher>(),
-            sp.GetRequiredService<AuthenticatedUserContext>()));
+            sp.GetRequiredService<AuthenticatedUserContext>(), sp.GetRequiredService<ILogger<AuthService>>()));
         services.AddSingleton<ICategoryRepository, CategoryRepository>();
         services.AddSingleton<IProductRepository, ProductRepository>();
         services.AddSingleton<CategoryService>();
