@@ -154,7 +154,7 @@ public sealed partial class UsersViewModel : ViewModelBase
             _all = fallback;
             try { _all = await Task.Run(_service.GetAll); }
             catch (ValidationException error) { _all = Array.Empty<User>(); ErrorMessage = error.Message; }
-            catch (Exception) { ErrorMessage = "Зміни збережено, але оновити список не вдалося. Натисніть «Оновити»."; }
+            catch (Exception) { ErrorMessage = "Зміни збережено, але список не вдалося оновити. Перейдіть в інший розділ і поверніться."; }
         }
         catch (ValidationException error) { ErrorMessage = error.Message; }
         catch (Exception) { ErrorMessage = DataErrorText.ConnectionFailed; }
