@@ -1,8 +1,8 @@
 # Відповідність user stories
 
-Документ показує, які історії з [user-stories.md](user-stories.md) реалізовано і чим це перевірено. Звірено з кодом `main` на коміті `974b9b1` (03.12.2026), завдання TA10-2. Статуси: ✅ реалізовано · ⚠️ частково · ❌ не реалізовано. «Тести» — юніт-тести `StockFlow.Tests`; «БД» — `DatabaseChecks`; «WPF» — `WindowsChecks`; «Ручн.» — ручна перевірка за [scenarios.md](scenarios.md).
+Документ показує, які історії з [user-stories.md](user-stories.md) реалізовано і чим це перевірено. Звірено з кодом `main` на коміті `cd12aa2` (03.12.2026), завдання TA10-2. Статуси: ✅ реалізовано · ⚠️ частково · ❌ не реалізовано. «Тести» — юніт-тести `StockFlow.Tests`; «БД» — `DatabaseChecks`; «WPF» — `WindowsChecks`; «Ручн.» — ручна перевірка за [scenarios.md](scenarios.md).
 
-**Підсумок:** 29 ✅ · 2 ⚠️ · 2 ❌ з 33.
+**Підсумок:** 33 ✅ з 33.
 
 ## Товари й категорії (Таня)
 
@@ -44,10 +44,10 @@
 | Додати склад | ✅ | Тести: `WarehouseServiceTests`; Ручн. (новий склад з'являється у формі накладної, бо дані форми завантажуються щоразу) |
 | Звіт про рух товару за період | ✅ | Тести: `StockReportingQueryServiceTests`; БД: `StockReportingDatabaseChecks`; WPF: `reports-with-data`, `reports-invalid-period` |
 | Редагувати склад | ✅ | Тести: `WarehouseServiceTests`; Ручн. |
-| Видалити склад | ✅ | Ручн. Зауваження: немає БД-перевірки відмови 23503 для складу; повідомлення береться з `ex.Message` |
-| **Мінімальний поріг** | ❌ | У `main` немає ні методу зміни порогу в `StockService`, ні поля у вікні залишків. Робота є в гілці `feature/sa7-5-min-threshold`, але PR #263 і #268 закрито без злиття |
-| **Звіт про залишки** | ⚠️ | Підсвічування є. Бракує: вибору одного складу у звіті та підсумку на товар для «усіх складів» — зараз рядки лише в розрізі товар × склад |
-| **Звіт про рух за складами** | ❌ | Немає підсумків надходжень і списань на склад і фільтра за одним складом. Наявний звіт групує за товаром і складом |
+| Видалити склад | ✅ | Ручн. Репозиторій перекладає відмову 23503 у повідомлення «Неможливо видалити склад…», але БД-перевірки на це немає |
+| Мінімальний поріг | ✅ | Тести: `StockTests` (`UpdateMinThreshold`: відмова працівнику, поріг менше нуля, нульовий поріг, перерахунок критичного стану); БД: `StockRepository.UpdateMinThreshold changes only min_threshold`; WPF: `stock balances saves a threshold and immediately removes critical highlighting`, `stock balances rejects an empty threshold without changing the database`. PR #277 |
+| Звіт про залишки | ✅ | Тести: `GetStockBalances_УсіСклади_ПовертаєСумуПоТовару`, `GetStockBalances_КонкретнийСклад_ЗалишаєЙогоРядкиБезАгрегації`; WPF: `звіт про залишки підсумовує товар по всіх складах`, `звіт про залишки фільтрується за одним складом` |
+| Звіт про рух за складами | ✅ | Тести: `GetMovementReport_ФільтруєСкладІПовертаєПідсумкиЗаСкладом`, `GetMovementReport_УсіСклади_РахуєПідсумкиОкремоЗаСкладомТаОдиницею`; WPF: `звіт про рух відображає підсумки окремо за кожним складом` |
 
 ## Вхід і ролі (Мар'ян)
 
@@ -60,13 +60,12 @@
 | Блокування й розблокування | ✅ | WPF: `user block/unblock updates status`, `user UI shows self-block refusal`; БД: `unblocking restores login` |
 | Видалити користувача | ✅ | БД: `user FK 23503 translated`, `unused user removed`; WPF: `user confirmed deletion` |
 | Меню за роллю | ✅ | WPF: `employee login and shell permissions`, `employee user-screen access denied by service` |
-| **Недоступна БД** | ⚠️ | Товари, категорії, постачальники, користувачі, накладні й вхід показують зрозуміле повідомлення (WPF: `connection failure handled by login VM without crash`). Склади, залишки й звіти показують сирий `ex.Message` (технічний текст Npgsql англійською), а склади ще й звертаються до БД у потоці UI, тож вікно «зависає» на час тайм-ауту |
+| Недоступна БД | ✅ | Усі екрани показують зрозуміле повідомлення, звернення до БД виконуються поза потоком UI. WPF: `connection failure handled by login VM without crash`, `stock balances displays a localized database-unavailable error`, `warehouses displays a localized database-unavailable error`, `reports displays a localized database-unavailable error`; Тести: `GetUserFacingErrorMessage_*` |
 
 ## Що лишилося
 
+Історії, яких бракувало під час першої звірки (мінімальний поріг, звіт про залишки, звіт про рух за складами, повідомлення про недоступну БД на екранах складів, залишків і звітів), реалізовано в PR #277 і коміті `19540ec`.
+
 | Що | Власник | Пріоритет |
 |---|---|---|
-| Мінімальний поріг: відновити роботу з гілки `feature/sa7-5-min-threshold` разом із тестами валідації (#235) | Саша | критично, фаза 3 |
-| Звіт про залишки й звіт про рух за складами: доробити або звузити історії в `user-stories.md`. На [wireframe звітів](diagrams/wireframes/wireframe-reports.png) є лише звіт у розрізі товар × склад, як зараз | Саша | рішення команди |
-| Склади, залишки й звіти: людські повідомлення замість `ex.Message`; склади — звернення до БД поза потоком UI | Саша | SA9-1, SA9-3 |
 | Перевірка БД для відмови видалити склад із залишками | Саша | бажано |
