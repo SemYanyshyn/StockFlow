@@ -9,6 +9,85 @@ namespace StockFlow.Tests;
 
 public sealed class AuthServiceTests
 {
+    private const string LegacyPassword = "1234567";
+
+    private sealed class TestClock : TimeProvider
+    {
+        private long _timestamp;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _timestamp;
+        public void Advance(TimeSpan interval) => _timestamp += interval.Ticks;
+    }
+
+    private sealed class TestHasher : IPasswordHasher
+    {
+        public string Hash(string password) => throw new NotSupportedException();
+        public bool Verify(string password, string encodedHash) => password == LegacyPassword;
+    }
+
+    private static (AuthService Auth, TestClock Clock, FakeLogger<AuthService> Logger, AuthenticatedUserContext Context, Repository Repository)
+        CreateThrottleFixture()
+    {
+        var repository = new Repository { User = new User { Id = 42, Username = "demo" } };
+        var context = new AuthenticatedUserContext();
+        var clock = new TestClock();
+        var logger = new FakeLogger<AuthService>();
+        return (new AuthService(() => repository, new TestHasher(), context, logger, clock), clock, logger, context, repository);
+    }
+
+    [Fact]
+    public void FiveFailuresBlockSixthAttemptUntilFiveMinutesHaveElapsed()
+    {
+        var (auth, clock, logger, context, repository) = CreateThrottleFixture();
+        for (var attempt = 0; attempt < 5; attempt++)
+            Assert.Equal(AuthService.InvalidCredentialsMessage,
+                Assert.Throws<ValidationException>(() => auth.Login("demo", "wrong")).Message);
+
+        Assert.Equal(AuthService.RetryLaterMessage,
+            Assert.Throws<ValidationException>(() => auth.Login(" demo ", LegacyPassword)).Message);
+        Assert.False(context.IsAuthenticated);
+        Assert.Equal(5, repository.LookupCount);
+        Assert.Single(logger.At(LogLevel.Warning), entry => entry.Message == "Login rate limit applied after repeated failures");
+
+        clock.Advance(TimeSpan.FromMinutes(5) - TimeSpan.FromTicks(1));
+        Assert.Equal(AuthService.RetryLaterMessage, Assert.Throws<ValidationException>(() => auth.Login("demo", LegacyPassword)).Message);
+        Assert.Equal(5, repository.LookupCount);
+        clock.Advance(TimeSpan.FromTicks(1));
+        auth.Login("demo", LegacyPassword);
+        Assert.True(context.IsAuthenticated);
+    }
+
+    [Fact]
+    public void SuccessfulLoginResetsPreviousFailures()
+    {
+        var (auth, _, _, context, _) = CreateThrottleFixture();
+        for (var group = 0; group < 2; group++)
+        {
+            for (var attempt = 0; attempt < 4; attempt++)
+                Assert.Throws<ValidationException>(() => auth.Login("demo", "wrong"));
+            auth.Login("demo", LegacyPassword);
+            Assert.True(context.IsAuthenticated);
+        }
+    }
+
+    [Fact]
+    public void CountsOnlyRecentFailuresForTheSameCaseSensitiveLogin()
+    {
+        var (auth, clock, logger, context, _) = CreateThrottleFixture();
+        Assert.Throws<ValidationException>(() => auth.Login("demo", "wrong"));
+        clock.Advance(TimeSpan.FromMinutes(4));
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            Assert.Throws<ValidationException>(() => auth.Login("demo", "wrong"));
+            Assert.Throws<ValidationException>(() => auth.Login("DEMO", "wrong"));
+        }
+        clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Throws<ValidationException>(() => auth.Login("demo", "wrong"));
+        auth.Login("demo", LegacyPassword);
+        Assert.True(context.IsAuthenticated);
+        Assert.DoesNotContain(logger.Entries, entry => entry.Message.Contains("rate limit"));
+    }
+
     [Theory]
     [InlineData(UserRole.Admin)]
     [InlineData(UserRole.Employee)]
@@ -67,7 +146,12 @@ public sealed class AuthServiceTests
         public IReadOnlyList<User> GetAll() => User is null ? Array.Empty<User>() : new[] { User };
         public IUserManagementTransaction BeginManagement() => throw new NotSupportedException();
         public User? User { get; set; }
-        public User? GetByUsername(string username) => User?.Username == username ? User : null;
+        public int LookupCount { get; private set; }
+        public User? GetByUsername(string username)
+        {
+            LookupCount++;
+            return User?.Username == username ? User : null;
+        }
     }
 
     [Theory]

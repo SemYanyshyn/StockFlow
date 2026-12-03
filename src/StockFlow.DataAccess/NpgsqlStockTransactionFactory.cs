@@ -8,10 +8,9 @@ public sealed class NpgsqlStockTransactionFactory(DbConnectionFactory connection
 {
     public IStockTransaction Begin()
     {
-        var connection = connections.CreateConnection();
+        var connection = connections.OpenConnection();
         try
         {
-            connection.Open();
             var transaction = connection.BeginTransaction(IsolationLevel.Serializable);
             return new Scope(connection, transaction);
         }

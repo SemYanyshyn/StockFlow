@@ -79,8 +79,7 @@ public sealed class StockRepository : IStockRepository
 
     public void UpdateMinThreshold(int productId, int warehouseId, int minThreshold)
     {
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
 
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -100,13 +99,11 @@ public sealed class StockRepository : IStockRepository
     public IReadOnlyList<Stock> GetAll(int? warehouseId = null, IDbTransaction? transaction = null)
     {
         var ownsConnection = transaction is null;
-        var connection = transaction?.Connection ?? _connectionFactory.CreateConnection();
+        var connection = transaction is null ? _connectionFactory.OpenConnection() :
+            transaction.Connection ?? throw new InvalidOperationException("Транзакція не має активного підключення.");
 
         try
         {
-            if (ownsConnection && connection.State != ConnectionState.Open)
-                connection.Open();
-
             using var command = connection.CreateCommand();
             command.Transaction = transaction;
 
