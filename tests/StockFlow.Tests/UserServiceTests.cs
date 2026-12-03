@@ -10,6 +10,11 @@ namespace StockFlow.Tests;
 
 public sealed class UserServiceTests
 {
+    private sealed class MutableContext : ICurrentUserContext
+    {
+        public User CurrentUser { get; } = new() { Id = 1, Role = UserRole.Admin };
+    }
+
     private sealed class Hasher : IPasswordHasher
     {
         public int Calls { get; private set; }
@@ -110,6 +115,20 @@ public sealed class UserServiceTests
         Assert.Throws<InvalidOperationException>(() => service.Create("uncommitted", "Uncommitted", password, UserRole.Employee));
         Assert.Equal(5, logger.Entries.Count);
         Assert.Null(repository.GetByUsername("uncommitted"));
+    }
+
+    [Fact]
+    public void UserAuditRetainsTheActorAuthorizedAtTheStartOfTheTransaction()
+    {
+        var repository = new Repository();
+        var logger = new FakeLogger<UserService>();
+        var context = new MutableContext();
+        var service = new UserService(repository, context, new Hasher(), logger);
+        repository.BeforeCommit = () => context.CurrentUser.Id = 99;
+
+        service.Update(2, "Edited", UserRole.Employee);
+
+        Assert.Contains("administrator 1, target 2", Assert.Single(logger.At(LogLevel.Information)).Message);
     }
 
     [Fact]

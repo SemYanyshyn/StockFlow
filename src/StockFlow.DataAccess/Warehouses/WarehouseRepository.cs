@@ -19,8 +19,7 @@ public class WarehouseRepository : IWarehouseRepository
 
     public IReadOnlyList<Warehouse> GetAll()
     {
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT id, name, address FROM warehouses ORDER BY name;";
 
@@ -40,8 +39,7 @@ public class WarehouseRepository : IWarehouseRepository
 
     public int Add(Warehouse warehouse)
     {
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = @"
             INSERT INTO warehouses (name, address) 
@@ -63,9 +61,7 @@ public class WarehouseRepository : IWarehouseRepository
 
     public bool Update(Warehouse warehouse)
     {
-        using var connection = _connectionFactory.CreateConnection();
-        if (connection.State != ConnectionState.Open)
-            connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
 
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -84,9 +80,7 @@ public class WarehouseRepository : IWarehouseRepository
 
     public bool Delete(int id)
     {
-        using var connection = _connectionFactory.CreateConnection();
-        if (connection.State != ConnectionState.Open)
-            connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
 
         using var command = connection.CreateCommand();
         command.CommandText = "DELETE FROM warehouses WHERE id = @id;";

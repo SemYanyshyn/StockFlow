@@ -54,7 +54,7 @@ public sealed class AuthService
         {
             user = _repository().GetByUsername(login);
         }
-        catch (Exception error)
+        catch (Exception error) when (!DatabaseDiagnostics.IsLoggedOpenFailure(error))
         {
             _logger.LogError("Login database lookup failed ({ErrorType})", error.GetType().Name);
             throw;

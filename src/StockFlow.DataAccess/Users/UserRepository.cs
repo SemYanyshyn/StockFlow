@@ -10,8 +10,7 @@ public sealed class UserRepository : IUserRepository
 
     public User? GetByUsername(string username)
     {
-        using var connection = _factory.CreateConnection();
-        connection.Open();
+        using var connection = _factory.OpenConnection();
         using var command = new NpgsqlCommand(
             "SELECT id, username, password_hash, full_name, role, is_active FROM users WHERE username=@username", connection);
         command.Parameters.AddWithValue("username", username);
@@ -21,8 +20,7 @@ public sealed class UserRepository : IUserRepository
 
     public IReadOnlyList<User> GetAll()
     {
-        using var connection = _factory.CreateConnection();
-        connection.Open();
+        using var connection = _factory.OpenConnection();
         using var command = new NpgsqlCommand(
             "SELECT id, username, full_name, role, is_active FROM users ORDER BY username", connection);
         using var reader = command.ExecuteReader();
@@ -54,10 +52,9 @@ public sealed class UserRepository : IUserRepository
 
         public ManagementTransaction(DbConnectionFactory factory)
         {
-            _connection = factory.CreateConnection();
+            _connection = factory.OpenConnection();
             try
             {
-                _connection.Open();
                 _transaction = _connection.BeginTransaction(System.Data.IsolationLevel.ReadCommitted);
                 // Serializes all writers (including two app instances); ordinary SELECT/login remains available.
                 // The lock is acquired in a separate statement, so subsequent reads see the preceding commit.

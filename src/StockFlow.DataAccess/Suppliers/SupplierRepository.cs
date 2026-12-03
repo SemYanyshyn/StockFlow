@@ -16,8 +16,7 @@ public sealed class SupplierRepository : ISupplierRepository
 
     public IReadOnlyList<Supplier> GetAll()
     {
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = new NpgsqlCommand(
             "SELECT id, name, phone, email FROM suppliers ORDER BY name", connection);
         using var reader = command.ExecuteReader();
@@ -41,8 +40,7 @@ public sealed class SupplierRepository : ISupplierRepository
     {
         ArgumentNullException.ThrowIfNull(supplier);
 
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = new NpgsqlCommand(
             "INSERT INTO suppliers (name, phone, email) " +
             "VALUES (@name, @phone, @email) RETURNING id", connection);
@@ -57,8 +55,7 @@ public sealed class SupplierRepository : ISupplierRepository
     }
     public bool Update(Supplier supplier)
     {
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = new NpgsqlCommand(
             "UPDATE suppliers SET name=@name, phone=@phone, email=@email WHERE id=@id", connection);
         command.Parameters.AddWithValue("id", supplier.Id);
@@ -70,8 +67,7 @@ public sealed class SupplierRepository : ISupplierRepository
 
     public bool Delete(int id)
     {
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = new NpgsqlCommand("DELETE FROM suppliers WHERE id=@id", connection);
         command.Parameters.AddWithValue("id", id);
         try { return command.ExecuteNonQuery() == 1; }
