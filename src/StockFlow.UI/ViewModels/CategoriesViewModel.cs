@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.Domain;
@@ -11,6 +12,7 @@ public sealed partial class CategoriesViewModel : ViewModelBase
 {
     private readonly CategoryService _categoryService;
     private readonly IConfirmationService _confirmation;
+    private readonly ILogger<CategoriesViewModel> _logger;
     private IReadOnlyList<Category> _allCategories = Array.Empty<Category>();
 
     [ObservableProperty]
@@ -35,13 +37,19 @@ public sealed partial class CategoriesViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsEditing), nameof(FormLabel), nameof(SaveButtonText))]
     private Category? _editingCategory;
 
-    public CategoriesViewModel(CategoryService categoryService, ICurrentUserContext currentUser, IConfirmationService confirmation)
+    public CategoriesViewModel(
+        CategoryService categoryService,
+        ICurrentUserContext currentUser,
+        IConfirmationService confirmation,
+        ILogger<CategoriesViewModel> logger)
     {
         ArgumentNullException.ThrowIfNull(categoryService);
         ArgumentNullException.ThrowIfNull(currentUser);
         ArgumentNullException.ThrowIfNull(confirmation);
+        ArgumentNullException.ThrowIfNull(logger);
         _categoryService = categoryService;
         _confirmation = confirmation;
+        _logger = logger;
         CanManage = currentUser.IsAdmin;
     }
 
@@ -65,6 +73,7 @@ public sealed partial class CategoriesViewModel : ViewModelBase
         }
         catch (Exception error)
         {
+            _logger.LogError(error, "Не вдалося завантажити категорії");
             _allCategories = Array.Empty<Category>();
             ErrorMessage = DataErrorText.From(error);
         }
@@ -104,6 +113,15 @@ public sealed partial class CategoriesViewModel : ViewModelBase
         }
         catch (Exception error)
         {
+            if (EditingCategory is { } editedCategory)
+            {
+                _logger.LogError(error, "Не вдалося змінити категорію {CategoryId}", editedCategory.Id);
+            }
+            else
+            {
+                _logger.LogError(error, "Не вдалося додати категорію");
+            }
+
             ErrorMessage = DataErrorText.From(error);
             return;
         }
@@ -158,6 +176,7 @@ public sealed partial class CategoriesViewModel : ViewModelBase
         }
         catch (Exception error)
         {
+            _logger.LogError(error, "Не вдалося видалити категорію {CategoryId}", category.Id);
             ErrorMessage = DataErrorText.From(error);
             return;
         }

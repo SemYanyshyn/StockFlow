@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.Domain;
@@ -13,6 +14,7 @@ public sealed partial class ProductsViewModel : ViewModelBase
     private readonly ProductService _productService;
     private readonly CategoryService _categoryService;
     private readonly IConfirmationService _confirmation;
+    private readonly ILogger<ProductsViewModel> _logger;
     private IReadOnlyList<Product> _allProducts = Array.Empty<Product>();
     private Dictionary<int, string> _categoryNames = new();
 
@@ -54,15 +56,18 @@ public sealed partial class ProductsViewModel : ViewModelBase
         ProductService productService,
         CategoryService categoryService,
         ICurrentUserContext currentUser,
-        IConfirmationService confirmation)
+        IConfirmationService confirmation,
+        ILogger<ProductsViewModel> logger)
     {
         ArgumentNullException.ThrowIfNull(productService);
         ArgumentNullException.ThrowIfNull(categoryService);
         ArgumentNullException.ThrowIfNull(currentUser);
         ArgumentNullException.ThrowIfNull(confirmation);
+        ArgumentNullException.ThrowIfNull(logger);
         _productService = productService;
         _categoryService = categoryService;
         _confirmation = confirmation;
+        _logger = logger;
         CanManage = currentUser.IsAdmin;
     }
 
@@ -97,6 +102,7 @@ public sealed partial class ProductsViewModel : ViewModelBase
         }
         catch (Exception error)
         {
+            _logger.LogError(error, "Не вдалося завантажити товари й категорії");
             _allProducts = Array.Empty<Product>();
             ErrorMessage = DataErrorText.From(error);
         }
@@ -132,6 +138,15 @@ public sealed partial class ProductsViewModel : ViewModelBase
         }
         catch (Exception error)
         {
+            if (EditingProductId is { } productId)
+            {
+                _logger.LogError(error, "Не вдалося змінити товар {ProductId}", productId);
+            }
+            else
+            {
+                _logger.LogError(error, "Не вдалося додати товар");
+            }
+
             FormErrorMessage = DataErrorText.From(error);
             return;
         }
@@ -202,6 +217,7 @@ public sealed partial class ProductsViewModel : ViewModelBase
         }
         catch (Exception error)
         {
+            _logger.LogError(error, "Не вдалося видалити товар {ProductId}", row.Id);
             FormErrorMessage = DataErrorText.From(error);
             return;
         }
