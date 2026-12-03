@@ -25,7 +25,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
 
         // Lazy singleton stores configuration only. No shared connection or database access at startup.
-        services.AddSingleton<DbConnectionFactory>(_ => new DbConnectionFactory(configuration));
+        services.AddSingleton(sp => new DbConnectionFactory(configuration, sp.GetRequiredService<ILogger<DbConnectionFactory>>()));
         services.AddSingleton<IStockMovementRepository, StockMovementRepository>();
         services.AddSingleton<IStockTransactionFactory, NpgsqlStockTransactionFactory>();
         // Module owners add their real services/repositories here when implemented.

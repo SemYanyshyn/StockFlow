@@ -1,7 +1,10 @@
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Suppliers;
 using StockFlow.BusinessLogic.Users;
+using StockFlow.DataAccess;
 using StockFlow.Domain;
 using StockFlow.UI.Services;
 
@@ -14,6 +17,7 @@ public sealed class SuppliersViewModel : ViewModelBase
 
     private readonly SupplierService _service;
     private readonly IConfirmationService _confirmation;
+    private readonly ILogger<SuppliersViewModel> _logger;
     private int? _editingId;
     public string EditorTitle => _editingId.HasValue ? "Редагування постачальника" : "Новий постачальник";
     private IReadOnlyList<Supplier> _allSuppliers = Array.Empty<Supplier>();
@@ -27,13 +31,15 @@ public sealed class SuppliersViewModel : ViewModelBase
     private bool _isEditorOpen;
     private bool _isEmpty;
 
-    public SuppliersViewModel(SupplierService service, ICurrentUserContext user, IConfirmationService confirmation)
+    public SuppliersViewModel(SupplierService service, ICurrentUserContext user, IConfirmationService confirmation,
+        ILogger<SuppliersViewModel>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(confirmation);
         _service = service;
         _confirmation = confirmation;
+        _logger = logger ?? NullLogger<SuppliersViewModel>.Instance;
         CanManage = user.IsAdmin;
 
         AddCommand = new AsyncRelayCommand(AddAsync);
@@ -121,10 +127,10 @@ public sealed class SuppliersViewModel : ViewModelBase
         {
             _allSuppliers = await Task.Run(_service.GetAll);
         }
-        catch (Exception)
+        catch (Exception error)
         {
             _allSuppliers = Array.Empty<Supplier>();
-            ErrorMessage = LoadErrorText;
+            ErrorMessage = ReportError(error, "load", LoadErrorText);
         }
         finally
         {
@@ -177,9 +183,9 @@ public sealed class SuppliersViewModel : ViewModelBase
             IsBusy = false;
             return;
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            ErrorMessage = SaveErrorText;
+            ErrorMessage = ReportError(error, "save", SaveErrorText);
             IsBusy = false;
             return;
         }
@@ -189,10 +195,11 @@ public sealed class SuppliersViewModel : ViewModelBase
         {
             _allSuppliers = await Task.Run(_service.GetAll);
         }
-        catch (Exception)
+        catch (Exception error)
         {
             // The write succeeded. Keep the saved record visible even if refresh fails.
             _allSuppliers = _allSuppliers.Where(s => s.Id != added.Id).Append(added).OrderBy(s => s.Name).ToArray();
+            LogUnexpectedError(error, "refresh after save");
             ErrorMessage = "Постачальника збережено, але оновити список з бази не вдалося.";
         }
         finally
@@ -227,8 +234,20 @@ public sealed class SuppliersViewModel : ViewModelBase
             if (_editingId == supplier.Id) CancelEditor();
         }
         catch (ValidationException error) { ErrorMessage = error.Message; }
-        catch (Exception) { ErrorMessage = SaveErrorText; }
+        catch (Exception error) { ErrorMessage = ReportError(error, "delete", SaveErrorText); }
         finally { IsBusy = false; ApplyFilter(); }
+    }
+
+    private string ReportError(Exception error, string operation, string fallback)
+    {
+        LogUnexpectedError(error, operation);
+        return GetUserFacingErrorMessage(error, fallback);
+    }
+
+    private void LogUnexpectedError(Exception error, string operation)
+    {
+        if (error is not DatabaseOpenException)
+            _logger.LogError("Supplier screen {Operation} failed ({ErrorType})", operation, error.GetType().Name);
     }
 
     private void ApplyFilter()
