@@ -17,6 +17,7 @@ public sealed class CurrentUserContextTests
     public void AdminContextMatchesSeedAdmin()
     {
         ICurrentUserContext context = new TemporaryUserContext(UserRole.Admin);
+        Assert.True(context.IsAuthenticated);
         Assert.True(context.IsAdmin);
         Assert.Equal(UserRole.Admin, context.Role);
         Assert.Equal(1, context.UserId);
@@ -28,6 +29,7 @@ public sealed class CurrentUserContextTests
     public void EmployeeContextMatchesSeedEmployee()
     {
         ICurrentUserContext context = new TemporaryUserContext(UserRole.Employee);
+        Assert.True(context.IsAuthenticated);
         Assert.False(context.IsAdmin);
         Assert.Equal(UserRole.Employee, context.Role);
         Assert.Equal(2, context.UserId);
@@ -81,6 +83,7 @@ public sealed class CurrentUserContextTests
             .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
         var context = provider.GetRequiredService<ICurrentUserContext>();
         Assert.IsType<AuthenticatedUserContext>(context);
+        Assert.False(context.IsAuthenticated);
         Assert.False(((AuthenticatedUserContext)context).IsAuthenticated);
         Assert.Throws<InvalidOperationException>(() => context.CurrentUser);
         Assert.Same(context, provider.GetRequiredService<ICurrentUserContext>());
