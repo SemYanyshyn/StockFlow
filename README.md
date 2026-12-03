@@ -125,16 +125,17 @@
 Потрібен PostgreSQL 15 або новіший зі встановленою підтримкою ICU. Скрипти лежать у `database/`:
 
 - `01_schema.sql` — таблиці за ER-діаграмою, ключі, `ON DELETE RESTRICT` і `CHECK`;
+- `02_seed.sql` — тестові дані: користувачі `admin` і `employee`, категорії, товари, склади, постачальники й залишки (кілька позицій нижче мінімальної норми);
 - `03_update_demo_passwords.sql` — необов’язкове оновлення початкових демонстраційних placeholder-паролів у наявній БД;
-- `04_categories_case_insensitive.sql` — захист категорій від дублікатів без урахування регістру для наявної БД;
-- `02_seed.sql` — тестові дані: користувачі `admin` і `employee`, категорії, товари, склади, постачальники й залишки (кілька позицій нижче мінімальної норми).
+- `04_categories_case_insensitive.sql` — захист категорій від дублікатів без урахування регістру для наявної БД.
 
 `01_schema.sql` і `02_seed.sql` розраховані на порожню базу. Команди виконуються з кореня репозиторію в PowerShell. Якщо `psql` немає в `PATH`, використовуйте повний шлях, наприклад `& "C:\Program Files\PostgreSQL\17\bin\psql.exe"`.
 
-1. Створіть користувача й базу (від імені `postgres`), замінивши пароль своїм локальним:
+1. Створіть користувача й базу від імені `postgres`. Команда `\password` запросить локальний пароль інтерактивно.
 
    ```powershell
-   psql -U postgres -c "CREATE ROLE stockflow_app LOGIN PASSWORD 'your-local-password';"
+   psql -U postgres -c "CREATE ROLE stockflow_app LOGIN;"
+   psql -U postgres -c '\password stockflow_app'
    psql -U postgres -c "CREATE DATABASE stockflow OWNER stockflow_app ENCODING 'UTF8' TEMPLATE template0;"
    ```
 
@@ -147,7 +148,7 @@
 
 3. Скопіюйте `src/StockFlow.UI/appsettings.example.json` у `src/StockFlow.UI/appsettings.json` і замініть `<set-locally>` своїм паролем. Файл `appsettings.json` ігнорується Git. Замість нього можна задати змінну середовища `STOCKFLOW_ConnectionStrings__StockFlow`.
 
-Щоб почати з чистої бази, видаліть її (`psql -U postgres -c "DROP DATABASE stockflow;"`), знову створіть другою командою з кроку 1 і повторіть крок 2. Користувача `stockflow_app` створювати вдруге не потрібно.
+Для перевірки схеми, seed, демовходу й міграцій використовуйте `scripts/Verify-Isolated.ps1`. Скрипт готує окрему БД для актуальної схеми та окрему БД зі старими тестовими даними для `03` і `04`. [Перевірки PostgreSQL і WPF](#перевірки-postgresql-і-wpf)
 
 ### Справжній вхід і демонстраційні користувачі
 
