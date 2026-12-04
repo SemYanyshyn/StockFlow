@@ -315,8 +315,8 @@ STOCKFLOW_PG_BIN="$(pg_config --bindir)" ./scripts/Verify-Movements-Isolated.sh
 
 Workflow `CI` запускається для PR у `main` і push у `main` і містить три jobs:
 
-- `build-and-test` на `windows-latest`: restore, перевірка форматування, Release-збірка з `-warnaserror`, xUnit зі збором покриття. Обов’язковий для злиття в `main`.
-- `database-checks` на Ubuntu: PostgreSQL 16 з ICU як сервіс, схема й seed у `stockflow_isolated_ci`, потім `StockFlow.DatabaseChecks`.
+- `build-and-test` на `windows-latest`: restore, перевірка форматування, Release-збірка з `-warnaserror`, те саме для `DatabaseChecks`, `WindowsChecks` і `MovementChecks` (вони не входять у `StockFlow.sln`), xUnit зі збором покриття. Обов’язковий для злиття в `main`.
+- `database-checks` на Ubuntu: PostgreSQL 16 з ICU як сервіс, схема й seed у `stockflow_isolated_ci`, потім `StockFlow.DatabaseChecks`, а `StockFlow.MovementChecks` — в окремій новій базі `stockflow_isolated_movements`.
 - `windows-checks` на `windows-latest`: `Verify-Isolated.ps1` з PostgreSQL з `PGBIN` запускає перевірки БД, WPF і міграцій.
 
 Ті самі кроки `build-and-test` у PowerShell з кореня репозиторію:
@@ -325,8 +325,14 @@ Workflow `CI` запускається для PR у `main` і push у `main` і 
 dotnet restore StockFlow.sln
 dotnet format StockFlow.sln --verify-no-changes --no-restore
 dotnet build StockFlow.sln -c Release --no-restore -warnaserror
-dotnet test tests/StockFlow.Tests/StockFlow.Tests.csproj -c Release --no-build --no-restore --collect 'XPlat Code Coverage' --results-directory TestResults/ci
+foreach ($name in 'DatabaseChecks', 'WindowsChecks', 'MovementChecks') {
+    dotnet format "tests/StockFlow.$name/StockFlow.$name.csproj" --verify-no-changes
+    dotnet build "tests/StockFlow.$name/StockFlow.$name.csproj" -c Release -warnaserror
+}
+dotnet test tests/StockFlow.Tests/StockFlow.Tests.csproj -c Release --no-build --no-restore --logger trx --collect 'XPlat Code Coverage' --results-directory TestResults/ci
 ```
+
+Версію SDK CI бере з `global.json`.
 
 Після успішного `build-and-test` відкрийте **Summary**, щоб переглянути покриття. У **Artifacts** завантажте `coverage-html`, розпакуйте архів і відкрийте `index.html`. Артефакт зберігається 14 днів. Покриття публікується як метрика без порога.
 
@@ -334,11 +340,11 @@ dotnet test tests/StockFlow.Tests/StockFlow.Tests.csproj -c Release --no-build -
 
 ```powershell
 dotnet tool install dotnet-reportgenerator-globaltool --version 5.4.12 --tool-path TestResults/tools
-& ./TestResults/tools/reportgenerator.exe '-reports:TestResults/ci/**/coverage.cobertura.xml' '-targetdir:TestResults/coverage' '-reporttypes:Html;MarkdownSummaryGithub'
+& ./TestResults/tools/reportgenerator.exe '-reports:TestResults/ci/*/coverage.cobertura.xml' '-targetdir:TestResults/coverage' '-reporttypes:Html;MarkdownSummaryGithub'
 ```
 
 Відкрийте `TestResults/coverage/index.html`. Markdown-резюме лежить поруч у `SummaryGithub.md`.
 
-Якщо CI падає, відкрийте перший червоний крок і відтворіть його команду локально. Для форматування застосуйте `dotnet format StockFlow.sln` і перегляньте diff. Для збірки виправте причину за кодом діагностики. Для xUnit відтворіть тест із `--filter 'FullyQualifiedName~НазваТесту'`, виправте причину й повторіть повний прогін. Надішліть виправлення в той самий PR і дочекайтеся зеленого запуску.
+Якщо CI падає, відкрийте перший червоний крок і відтворіть його команду локально. Для форматування застосуйте `dotnet format StockFlow.sln` (або `dotnet format` для проєкту з `tests/StockFlow.*Checks`) і перегляньте diff. Для збірки виправте причину за кодом діагностики. Для xUnit відтворіть тест із `--filter 'FullyQualifiedName~НазваТесту'`, виправте причину й повторіть повний прогін. Результати xUnit у форматі `.trx` лежать в артефакті `test-results`, навіть якщо тести впали. Якщо впав `windows-checks`, завантажте артефакт `isolated-check-logs`: там логи міграцій і `server.log` тимчасового кластера. Для `database-checks` лог PostgreSQL виводить крок **Show PostgreSQL logs**. Надішліть виправлення в той самий PR і дочекайтеся зеленого запуску.
 
 WPF-прогін у `windows-checks` працює з STA Dispatcher і зберігає PNG-рендери в `TestResults/windows-checks`. Jobs `database-checks` і `windows-checks` стануть обов’язковими після п’яти успішних запусків поспіль. [Стратегія тестування](documentation/testing-strategy.md#8-ci)
