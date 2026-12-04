@@ -101,6 +101,14 @@ jobs:
           export STOCKFLOW_TEST_CONNECTION="Host=$PGHOST;Port=$PGPORT;Database=$PGDATABASE;Username=$PGUSER;Password=$PGPASSWORD;Timeout=3;Command Timeout=15"
           dotnet run --project tests/StockFlow.DatabaseChecks/StockFlow.DatabaseChecks.csproj -c Release
 
+      - name: Run movement checks on a fresh database
+        run: |
+          export PGDATABASE=stockflow_isolated_movements
+          createdb "$PGDATABASE"
+          psql -X -v ON_ERROR_STOP=1 -f database/01_schema.sql -f database/02_seed.sql
+          export STOCKFLOW_TEST_CONNECTION="Host=$PGHOST;Port=$PGPORT;Database=$PGDATABASE;Username=$PGUSER;Password=$PGPASSWORD;Timeout=3;Command Timeout=15"
+          dotnet run --project tests/StockFlow.MovementChecks -c Release
+
   windows-checks:
     name: windows-checks
     runs-on: windows-latest

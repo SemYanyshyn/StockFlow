@@ -51,7 +51,6 @@ public class ReportsViewModel : ViewModelBase
                 OnPropertyChanged(nameof(IsStockReport));
                 OnPropertyChanged(nameof(IsMovementReport));
                 OnPropertyChanged(nameof(IsPeriodVisible));
-                _ = GenerateReportAsync();
             }
         }
     }

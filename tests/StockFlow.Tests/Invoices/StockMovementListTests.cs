@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
@@ -121,6 +122,100 @@ public sealed class StockMovementListTests
     }
 
     [Fact]
+    public async Task DatabaseFailureOpeningFormShowsErrorKeepsFilterAndCanRetry()
+    {
+        var f = new Fixture { EditorLoadError = new IOException("private database detail") };
+        var vm = f.ViewModel();
+        vm.FilterType = MovementType.Receipt;
+        await vm.PendingApply;
+
+        await vm.CreateCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.Editor);
+        Assert.True(vm.IsListOpen);
+        Assert.Equal(MovementType.Receipt, vm.FilterType);
+        Assert.Contains("Не вдалося відкрити форму", vm.ListError);
+        Assert.False(vm.IsBusy);
+        AssertSafeError(Assert.Single(f.Logger.Entries), "відкриття форми");
+
+        f.EditorLoadError = null;
+        await vm.CreateCommand.ExecuteAsync(null);
+        Assert.NotNull(vm.Editor);
+    }
+
+    [Fact]
+    public async Task DatabaseFailureSavingKeepsFormAndEnteredValuesAndCanRetry()
+    {
+        var f = new Fixture { SaveError = new IOException("private database detail") };
+        var vm = f.ViewModel();
+        await vm.CreateCommand.ExecuteAsync(null);
+        var editor = Assert.IsType<StockMovementEditorViewModel>(vm.Editor);
+        Fill(editor);
+        editor.SelectedSupplier = editor.Suppliers[0];
+        editor.Note = "Залишити введений текст";
+        editor.Date = new DateTime(2026, 11, 18);
+
+        await editor.SaveCommand.ExecuteAsync(null);
+
+        Assert.Same(editor, vm.Editor);
+        Assert.Equal("5", editor.QuantityText);
+        Assert.Equal("Залишити введений текст", editor.Note);
+        Assert.Equal(new DateTime(2026, 11, 18), editor.Date);
+        Assert.Same(editor.Suppliers[0], editor.SelectedSupplier);
+        Assert.Contains("Не вдалося зберегти", editor.ErrorMessage);
+        Assert.False(editor.IsSaving);
+        AssertSafeError(Assert.Single(f.EditorLogger.Entries), "збереження форми");
+        Assert.Empty(f.Logger.Entries);
+
+        f.SaveError = null;
+        await editor.SaveCommand.ExecuteAsync(null);
+        Assert.Null(vm.Editor);
+    }
+
+    [Fact]
+    public async Task DatabaseFailureFilteringPreservesLastRowsAndCurrentFilter()
+    {
+        var f = new Fixture();
+        var vm = f.ViewModel();
+        await vm.LoadAsync();
+        var rows = vm.Movements;
+        f.ReadError = new IOException("private database detail");
+
+        vm.FilterType = MovementType.Receipt;
+        await vm.PendingApply;
+
+        Assert.Same(rows, vm.Movements);
+        Assert.Equal(MovementType.Receipt, vm.FilterType);
+        Assert.Contains("Не вдалося завантажити", vm.ListError);
+        Assert.False(vm.IsBusy);
+        AssertSafeError(Assert.Single(f.Logger.Entries), "завантаження списку");
+
+        f.ReadError = null;
+        await vm.LoadAsync();
+        Assert.Null(vm.ListError);
+        Assert.Equal(MovementType.Receipt, f.LastFilter!.Type);
+    }
+
+    [Fact]
+    public async Task PreviouslyLoggedConnectionFailureIsShownButNotLoggedAgain()
+    {
+        var f = new Fixture { ReadError = new DatabaseOpenException() };
+        var vm = f.ViewModel();
+        await vm.LoadAsync();
+        Assert.Contains("Не вдалося завантажити", vm.ListError);
+        Assert.Empty(f.Logger.Entries);
+    }
+
+    private static void AssertSafeError(LogEntry entry, string operation)
+    {
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Contains(operation, entry.Message);
+        Assert.Contains(nameof(IOException), entry.Message);
+        Assert.DoesNotContain("private database detail", entry.Message);
+        Assert.Null(entry.Exception);
+    }
+
+    [Fact]
     public async Task EmptyDatabaseNoMatchAndFailureAreDifferentStatesAndCanRetry()
     {
         var f = new Fixture { List = new(Array.Empty<StockMovementDetails>(), false) }; var vm = f.ViewModel();
@@ -230,6 +325,7 @@ public sealed class StockMovementListTests
         vm.DateTo = new(2026, 11, 13); await vm.PendingApply;
         Assert.Equal(reads, f.ReadCount);
         Assert.NotNull(vm.ListError);
+        Assert.Empty(f.Logger.Entries);
     }
 
     [Fact]
@@ -302,6 +398,8 @@ public sealed class StockMovementListTests
         public StockMovementFilter? LastFilter { get; private set; }
         public Exception? ReadError { get; set; }
         public Exception? DetailError { get; set; }
+        public Exception? EditorLoadError { get; set; }
+        public Exception? SaveError { get; set; }
         public bool WarehouseError { get; set; }
         public int ReadCount { get; private set; }
         public bool MissingDetails { get; set; }
@@ -311,18 +409,22 @@ public sealed class StockMovementListTests
         public int EditorLoads { get; private set; }
         public StockMovement? Submitted { get; private set; }
         public StockMovementRegistrationResult SaveResult { get; init; } = StockMovementRegistrationResult.Success(1);
-        public StockMovementsViewModel ViewModel() => new(new(this), new(this, this), this, this);
+        public FakeLogger<StockMovementsViewModel> Logger { get; } = new();
+        public FakeLogger<StockMovementEditorViewModel> EditorLogger { get; } = new();
+        public StockMovementsViewModel ViewModel() => new(new(this), new(this, this), this, this, Logger, EditorLogger);
         public StockMovementEditorData Load()
         {
             if (EditorGate is not null && !EditorGate.Wait(TimeSpan.FromSeconds(5)))
                 throw new TimeoutException("The editor test did not release its gate.");
             EditorLoads++;
+            if (EditorLoadError is not null) throw EditorLoadError;
             return new("НК-777", CurrentUser.FullName, new[] { new Product { Id = 1, Name = "Товар" } },
                 GetAll(), new[] { new Supplier { Id = 1, Name = "Постачальник" } });
         }
         public StockMovementRegistrationResult Save(StockMovement request)
         {
             Submitted = request;
+            if (SaveError is not null) throw SaveError;
             return SaveResult;
         }
         public StockMovementList Search(StockMovementFilter filter)

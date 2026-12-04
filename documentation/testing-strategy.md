@@ -15,11 +15,17 @@
 | Модульні | `tests/StockFlow.Tests` | домен, сервіси, реєстрація DI, конфігурація; без бази | xUnit, ручні фейки | 446 тестів | job `build-and-test`; локально `dotnet test` |
 | Перевірки БД | `tests/StockFlow.DatabaseChecks` | репозиторії на справжній PostgreSQL, обмеження схеми, ICU-унікальність, конкурентні зміни | консольна програма, Npgsql | 198 перевірок | jobs `database-checks` і `windows-checks`; локально `scripts/Verify-Isolated.ps1` |
 | Перевірки WPF | `tests/StockFlow.WindowsChecks` | ViewModel і XAML реальних екранів: вхід, постачальники, користувачі, накладні, права ролей, помилки підключення | консольна програма, WPF Dispatcher | 47 перевірок | job `windows-checks`; локально `scripts/Verify-Isolated.ps1` |
-| Перевірки накладних | `tests/StockFlow.MovementChecks` | запити списку накладних на справжній PostgreSQL | консольна програма, Npgsql | 15 перевірок | вручну, `scripts/Verify-Movements-Isolated.sh` (macOS, Linux) |
+| Перевірки накладних | `tests/StockFlow.MovementChecks` | запити списку накладних на справжній PostgreSQL | консольна програма, Npgsql | 15 перевірок | job `database-checks`; локально `scripts/Verify-Movements-Isolated.sh` (macOS, Linux) |
 
 Перевірки БД і WPF запускаються окремо від `StockFlow.sln` з PostgreSQL із підтримкою ICU. Для WPF потрібна Windows. Обидві програми приймають лише рядок підключення до БД `stockflow_isolated_*` на loopback-адресі.
 
 ### Результати прогону
+
+**Базовий автоматизований прогін перед фінальним тестуванням:** [CI від 04.12.2026](https://github.com/SemYanyshyn/StockFlow/actions/runs/47284400128), коміт `52cb3df`: 505/505 модульних тестів, 244/244 перевірок БД, 70/70 автоматизованих WPF-перевірок і успішний прогін міграцій. Цей запуск не включав `MovementChecks` та ручне тестування. Не зараховувати як фінальний результат #273.
+
+Фінальний результат #273 записуємо після злиття робіт етапу 9 для одного SHA: дата, коміт, кількість і результат кожного набору, посилання на CI та [ручний прогін](scenarios.md#фінальний-ручний-прогін-wpf). Після критичного виправлення повторюємо на новому SHA.
+
+#### Історичний прогін
 
 Чистий клон `main`, без `appsettings.json` і локальних налаштувань, .NET SDK 8.0.427, PostgreSQL 17 на Windows 10.
 
@@ -107,15 +113,17 @@ dotnet test StockFlow.sln --filter "FullyQualifiedName~CategoryServiceTests"
 
 ## 8. CI
 
-Workflow `CI` запускається для PR у `main` та push у `main` і має три jobs. Обов’язковий для злиття у `main` лише `build-and-test`. [Конфігурація workflow](../.github/workflows/ci.yml) · [Прогін на `main`](https://github.com/SemYanyshyn/StockFlow/actions/runs/44693221947)
+Workflow `CI` запускається для PR у `main` та push у `main` і має три jobs. Станом на 04.12.2026 обов’язковий для злиття у `main` лише `build-and-test`. [Конфігурація workflow](../.github/workflows/ci.yml) · [Прогін на `main`](https://github.com/SemYanyshyn/StockFlow/actions/runs/47284400128)
 
 `build-and-test` на Windows виконує restore, перевірку форматування (`dotnet format --verify-no-changes`), Release-збірку з `-warnaserror` і xUnit зі збором покриття. Резюме покриття видно на сторінці запуску (**Summary**), HTML-звіт — в артефакті `coverage-html`, який зберігається 14 днів. Порога покриття немає. [Локальний запуск і звіт](../README.md#ci)
 
 `DatabaseChecks` та її залежності мають цільову платформу `net8.0`. В окремому job `database-checks` на Ubuntu PostgreSQL 16 з ICU працює як сервіс. `psql` застосовує схему та seed, після чого `dotnet run` використовує `STOCKFLOW_TEST_CONNECTION` з loopback-адресою й іменем `stockflow_isolated_ci`.
 
+Той самий job запускає `MovementChecks` у новій базі `stockflow_isolated_movements` із тією самою схемою та seed. Окрема база потрібна для перевірок порожнього списку, меж дат і вибірки звітів без даних від `DatabaseChecks`. Локальний варіант — `scripts/Verify-Movements-Isolated.sh`.
+
 У `windows-checks` скрипт `Verify-Isolated.ps1` створює тимчасовий кластер і запускає перевірки БД, WPF та міграцій. `WindowsChecks` має цільову платформу `net8.0-windows` і програмно рендерить WPF через STA Dispatcher.
 
-`database-checks` і `windows-checks` стануть обов’язковими після п’яти успішних запусків поспіль на GitHub Actions.
+`database-checks` і `windows-checks` були зелені в п’яти послідовних push-прогонах `main`: [e51b85b](https://github.com/SemYanyshyn/StockFlow/actions/runs/47206181108), [e389d40](https://github.com/SemYanyshyn/StockFlow/actions/runs/47281752507), [6d74b75](https://github.com/SemYanyshyn/StockFlow/actions/runs/47284015995), [5777833](https://github.com/SemYanyshyn/StockFlow/actions/runs/47284225020), [52cb3df](https://github.com/SemYanyshyn/StockFlow/actions/runs/47284400128). Зміна ruleset і перевірка блокування злиття залишаються в #221 та #230; зелений CI сам не робить job обов’язковим.
 
 ## 9. Баги й регресії
 
@@ -128,8 +136,8 @@ Workflow `CI` запускається для PR у `main` та push у `main` �
 ## 11. Обмеження й прогалини
 
 - Екрани «Товари» й «Категорії» не мають WPF-перевірок: їх перевіряли вручну в PR (скріншоти) і UI Automation-скриптами, які в репозиторій не входять.
-- `database-checks` і `windows-checks` поки не обов’язкові для злиття (розділ 8). `MovementChecks` у CI не запускаються.
-- Звіти й залишки мають перевірки запитів на PostgreSQL у `DatabaseChecks`, а також перевірки даних, станів і відображення реальних WPF-екранів у `WindowsChecks` (закриття #234).
+- `database-checks` і `windows-checks` поки не обов’язкові для злиття (розділ 8).
+- Запити звітів перевіряються на PostgreSQL у `StockReportingDatabaseChecks` і `MovementChecks`. `WindowsChecks` перевіряє дані, стани й відображення екранів звітів та залишків (закриття #234); автоматизований WPF-рендеринг не замінює ручного прогону для #273.
 - Покриття коду показуємо як інформацію, а не як вимогу. Воно не враховує перевірки БД і WPF.
 
 ---
