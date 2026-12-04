@@ -113,6 +113,7 @@
 
 - [requirements.md](documentation/requirements.md) — функціональні й нефункціональні вимоги, стиль інтерфейсу;
 - [user-stories.md](documentation/user-stories.md) — історії користувачів із критеріями приймання;
+- [user-stories-status.md](documentation/user-stories-status.md) — що з історій реалізовано і чим це перевірено;
 - [scenarios.md](documentation/scenarios.md) — сценарії використання;
 - [architecture.md](documentation/architecture.md) — архітектура, структура рішення, модель даних, обґрунтування рішень;
 - [testing-strategy.md](documentation/testing-strategy.md) — рівні тестування, угоди, крайові ситуації, приклади рефакторингу;
