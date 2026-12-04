@@ -1,14 +1,15 @@
 using System;
 using System.Collections.ObjectModel;
 using System.IO;
-using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.Win32;
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Warehouses;
 using StockFlow.Domain;
+using StockFlow.UI.Services;
 
 namespace StockFlow.UI.ViewModels;
 
@@ -19,13 +20,12 @@ public class ReportsViewModel : ViewModelBase
 
     private readonly StockReportingQueryService _queryService;
     private readonly WarehouseService _warehouseService;
+    private readonly IReportFileDialog _reportFileDialog;
     private Task? _loadTask;
-    private bool _isBusy;
     private string _selectedReportType = StockReportType;
     private Warehouse? _selectedWarehouse;
     private DateTime? _dateFrom = DateTime.Today.AddMonths(-1);
     private DateTime? _dateTo = DateTime.Today;
-    private string _errorMessage = string.Empty;
 
     public ObservableCollection<string> ReportTypes { get; } = new()
     {
@@ -39,19 +39,8 @@ public class ReportsViewModel : ViewModelBase
     public ObservableCollection<WarehouseMovementTotalRowItem> MovementTotals { get; } = new();
     public bool CanEditReport => !IsBusy;
 
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set
-        {
-            if (SetProperty(ref _isBusy, value))
-            {
-                OnPropertyChanged(nameof(CanEditReport));
-                GenerateReportCommand.NotifyCanExecuteChanged();
-                ExportCsvCommand.NotifyCanExecuteChanged();
-            }
-        }
-    }
+    public IAsyncRelayCommand GenerateReportCommand { get; }
+    public IAsyncRelayCommand ExportCsvCommand { get; }
 
     public string SelectedReportType
     {
@@ -89,23 +78,17 @@ public class ReportsViewModel : ViewModelBase
         set => SetProperty(ref _dateTo, value);
     }
 
-    public string ErrorMessage
-    {
-        get => _errorMessage;
-        private set => SetProperty(ref _errorMessage, value);
-    }
-
-    public IAsyncRelayCommand GenerateReportCommand { get; }
-    public IRelayCommand ExportCsvCommand { get; }
-
     public ReportsViewModel(
         StockReportingQueryService queryService,
-        WarehouseService warehouseService)
+        WarehouseService warehouseService,
+        IReportFileDialog reportFileDialog,
+        ILogger<ReportsViewModel> logger) : base(logger)
     {
         _queryService = queryService;
         _warehouseService = warehouseService;
+        _reportFileDialog = reportFileDialog;
         GenerateReportCommand = new AsyncRelayCommand(GenerateReportAsync, () => !IsBusy);
-        ExportCsvCommand = new RelayCommand(ExportCsv, () => !IsBusy);
+        ExportCsvCommand = new AsyncRelayCommand(ExportCsvAsync, () => !IsBusy);
 
         Warehouses.Add(new Warehouse { Id = 0, Name = "Усі склади" });
         _selectedWarehouse = Warehouses[0];
@@ -121,62 +104,46 @@ public class ReportsViewModel : ViewModelBase
         return _loadTask;
     }
 
+    protected override void OnIsBusyChanged(bool isBusy)
+    {
+        OnPropertyChanged(nameof(CanEditReport));
+        GenerateReportCommand.NotifyCanExecuteChanged();
+        ExportCsvCommand.NotifyCanExecuteChanged();
+    }
+
     private async Task LoadDataAsync()
     {
-        if (IsBusy)
-            return;
-
-        IsBusy = true;
         try
         {
-            ErrorMessage = string.Empty;
-            var warehouses = await Task.Run(_warehouseService.GetAll);
-            Warehouses.Clear();
-            Warehouses.Add(new Warehouse { Id = 0, Name = "Усі склади" });
-            foreach (var warehouse in warehouses)
-                Warehouses.Add(warehouse);
+            await RunSafeAsync(async () =>
+            {
+                ErrorMessage = string.Empty;
+                var warehouses = await Task.Run(_warehouseService.GetAll);
+                Warehouses.Clear();
+                Warehouses.Add(new Warehouse { Id = 0, Name = "Усі склади" });
+                foreach (var warehouse in warehouses)
+                    Warehouses.Add(warehouse);
 
-            SelectedWarehouse = Warehouses[0];
-            await GenerateReportCoreAsync();
-        }
-        catch (ValidationException error)
-        {
-            ErrorMessage = error.Message;
-        }
-        catch (Exception error)
-        {
-            ErrorMessage = GetUserFacingErrorMessage(error, "Не вдалося завантажити звіт.");
+                SelectedWarehouse = Warehouses[0];
+                await GenerateReportCoreAsync();
+            }, "Не вдалося завантажити звіт.");
         }
         finally
         {
-            IsBusy = false;
             _loadTask = null;
         }
     }
 
-    public async Task GenerateReportAsync()
+    private async Task GenerateReportAsync()
     {
         if (IsBusy)
             return;
 
-        IsBusy = true;
-        try
+        await RunSafeAsync(async () =>
         {
             ErrorMessage = string.Empty;
             await GenerateReportCoreAsync();
-        }
-        catch (ValidationException error)
-        {
-            ErrorMessage = error.Message;
-        }
-        catch (Exception error)
-        {
-            ErrorMessage = GetUserFacingErrorMessage(error, "Не вдалося сформувати звіт.");
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        }, "Не вдалося сформувати звіт.");
     }
 
     private async Task GenerateReportCoreAsync()
@@ -232,22 +199,16 @@ public class ReportsViewModel : ViewModelBase
         }
     }
 
-    private void ExportCsv()
-    {
-        try
+    private Task ExportCsvAsync() =>
+        RunSafeAsync(() =>
         {
             ErrorMessage = string.Empty;
-
-            var dialog = new SaveFileDialog
-            {
-                Filter = "CSV файл (*.csv)|*.csv",
-                FileName = IsStockReport
+            var fileName = _reportFileDialog.ShowCsvSaveDialog(
+                IsStockReport
                     ? $"stock_report_{DateTime.Today:yyyy-MM-dd}.csv"
-                    : $"movements_report_{DateTime.Today:yyyy-MM-dd}.csv"
-            };
-
-            if (dialog.ShowDialog() != true)
-                return;
+                    : $"movements_report_{DateTime.Today:yyyy-MM-dd}.csv");
+            if (fileName is null)
+                return Task.CompletedTask;
 
             var sb = new StringBuilder();
             if (IsStockReport)
@@ -268,13 +229,9 @@ public class ReportsViewModel : ViewModelBase
                     sb.AppendLine($"{Escape(total.WarehouseName)};{Escape(total.UnitDisplay)};{Escape(total.IncomingDisplay)};{Escape(total.OutgoingDisplay)};{Escape(total.BalanceDisplay)}");
             }
 
-            File.WriteAllText(dialog.FileName, sb.ToString(), new UTF8Encoding(true));
-        }
-        catch (Exception error)
-        {
-            ErrorMessage = GetUserFacingErrorMessage(error, "Не вдалося експортувати звіт у CSV.");
-        }
-    }
+            File.WriteAllText(fileName, sb.ToString(), new UTF8Encoding(true));
+            return Task.CompletedTask;
+        }, "Не вдалося експортувати звіт у CSV.");
 
     private static string Escape(string value) =>
         $"\"{value.Replace("\"", "\"\"")}\"";

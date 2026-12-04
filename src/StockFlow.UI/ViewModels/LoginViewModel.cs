@@ -10,8 +10,6 @@ public sealed partial class LoginViewModel : ViewModelBase
     private readonly AuthService _auth;
     public event Action? LoginSucceeded;
     [ObservableProperty] private string _username = string.Empty;
-    [ObservableProperty] private string? _errorMessage;
-    [ObservableProperty] private bool _isBusy;
     public LoginViewModel(AuthService auth) => _auth = auth;
 
     [RelayCommand]

@@ -51,6 +51,7 @@ public partial class App : Application
     {
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<IConfirmationService, ConfirmationService>();
+        services.AddSingleton<IReportFileDialog, ReportFileDialog>();
 
         services.AddTransient<LoginViewModel>();
         services.AddTransient<LoginView>();

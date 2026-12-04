@@ -37,5 +37,7 @@
     <Compile Include="../../src/StockFlow.UI/ViewModels/StockMovementEditorViewModel.cs" Link="UI/StockMovementEditorViewModel.cs" />
     <Compile Include="../../src/StockFlow.UI/ViewModels/StockMovementRow.cs" Link="UI/StockMovementRow.cs" />
     <Compile Include="../../src/StockFlow.UI/ViewModels/UnitOfMeasureText.cs" Link="UI/UnitOfMeasureText.cs" />
+    <Compile Include="../../src/StockFlow.UI/ViewModels/StockBalancesViewModel.cs" Link="UI/StockBalancesViewModel.cs" />
+    <Compile Include="../../src/StockFlow.UI/ViewModels/ReportsViewModel.cs" Link="UI/ReportsViewModel.cs" />
   </ItemGroup>
 </Project>

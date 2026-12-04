@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
@@ -23,20 +25,6 @@ public class StockBalancesViewModel : ViewModelBase
     public bool IsEmpty => !IsBusy && FilteredRows.Count == 0;
     public bool CanManageMinThreshold { get; }
     public IAsyncRelayCommand SaveMinThresholdCommand { get; }
-
-    private bool _isBusy;
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set
-        {
-            if (SetProperty(ref _isBusy, value))
-            {
-                OnPropertyChanged(nameof(IsEmpty));
-                SaveMinThresholdCommand.NotifyCanExecuteChanged();
-            }
-        }
-    }
 
     public const string InvalidMinThresholdInputMessage =
         "Введіть ціле невід'ємне значення мінімальної норми.";
@@ -118,24 +106,11 @@ public class StockBalancesViewModel : ViewModelBase
         }
     }
 
-    private string _errorMessage = string.Empty;
-    public string ErrorMessage
-    {
-        get => _errorMessage;
-        private set
-        {
-            if (_errorMessage != value)
-            {
-                _errorMessage = value;
-                OnPropertyChanged(nameof(ErrorMessage));
-            }
-        }
-    }
-
     public StockBalancesViewModel(
         StockService stockService,
         WarehouseService warehouseService,
-        ICurrentUserContext currentUser)
+        ICurrentUserContext currentUser,
+        ILogger<StockBalancesViewModel> logger) : base(logger)
     {
         _stockService = stockService;
         _warehouseService = warehouseService;
@@ -156,39 +131,40 @@ public class StockBalancesViewModel : ViewModelBase
         return _loadTask;
     }
 
+    protected override void OnIsBusyChanged(bool isBusy)
+    {
+        OnPropertyChanged(nameof(IsEmpty));
+        SaveMinThresholdCommand.NotifyCanExecuteChanged();
+    }
+
     private async Task LoadDataAsync()
     {
-        if (IsBusy)
-            return;
-
-        IsBusy = true;
         try
         {
-            ErrorMessage = string.Empty;
-
-            var data = await Task.Run(() => (_warehouseService.GetAll(), _stockService.GetRows()));
-            Warehouses.Clear();
-            var allOption = new Warehouse { Id = 0, Name = "Усі склади" };
-            Warehouses.Add(allOption);
-            foreach (var warehouse in data.Item1)
+            await RunSafeAsync(async () =>
             {
-                Warehouses.Add(warehouse);
-            }
+                ErrorMessage = string.Empty;
+                var data = await Task.Run(() => (_warehouseService.GetAll(), _stockService.GetRows()));
+                Warehouses.Clear();
+                var allOption = new Warehouse { Id = 0, Name = "Усі склади" };
+                Warehouses.Add(allOption);
+                foreach (var warehouse in data.Item1)
+                    Warehouses.Add(warehouse);
 
-            _selectedWarehouse = allOption;
-            OnPropertyChanged(nameof(SelectedWarehouse));
-            SetRows(data.Item2);
-        }
-        catch (Exception error)
-        {
-            ErrorMessage = GetUserFacingErrorMessage(error, "Не вдалося завантажити залишки.");
-            _allRows.Clear();
-            FilteredRows.Clear();
-            OnPropertyChanged(nameof(IsEmpty));
+                _selectedWarehouse = allOption;
+                OnPropertyChanged(nameof(SelectedWarehouse));
+                SetRows(data.Item2);
+            }, "Не вдалося завантажити залишки.");
+
+            if (!string.IsNullOrEmpty(ErrorMessage))
+            {
+                _allRows.Clear();
+                FilteredRows.Clear();
+                OnPropertyChanged(nameof(IsEmpty));
+            }
         }
         finally
         {
-            IsBusy = false;
             _loadTask = null;
         }
     }
@@ -212,30 +188,13 @@ public class StockBalancesViewModel : ViewModelBase
             return;
         }
 
-        IsBusy = true;
-        try
+        await RunSafeAsync(async () =>
         {
             await Task.Run(() =>
                 _stockService.UpdateMinThreshold(selectedRow.ProductId, selectedRow.WarehouseId, minThreshold));
             var rows = await Task.Run(() => _stockService.GetRows());
             SetRows(rows, selectedRow.ProductId, selectedRow.WarehouseId);
-        }
-        catch (ValidationException error)
-        {
-            ErrorMessage = error.Message;
-        }
-        catch (InvalidOperationException error)
-        {
-            ErrorMessage = error.Message;
-        }
-        catch (Exception error)
-        {
-            ErrorMessage = GetUserFacingErrorMessage(error, "Не вдалося зберегти мінімальну норму запасу.");
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        }, "Не вдалося зберегти мінімальну норму запасу.");
     }
 
     private void SetRows(

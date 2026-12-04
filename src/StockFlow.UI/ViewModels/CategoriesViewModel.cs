@@ -28,9 +28,6 @@ public sealed partial class CategoriesViewModel : ViewModelBase
     private string _newCategoryName = string.Empty;
 
     [ObservableProperty]
-    private string? _errorMessage;
-
-    [ObservableProperty]
     private bool _isFormOpen;
 
     [ObservableProperty]

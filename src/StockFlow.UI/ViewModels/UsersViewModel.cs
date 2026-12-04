@@ -32,11 +32,7 @@ public sealed partial class UsersViewModel : ViewModelBase
     [ObservableProperty] private RoleOption _editorRole;
     [ObservableProperty] private string _editorUsername = string.Empty;
     [ObservableProperty] private string _editorFullName = string.Empty;
-    [ObservableProperty] private string? _errorMessage;
     [ObservableProperty] private bool _isEditorOpen;
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsIdle), nameof(IsEmpty))]
-    private bool _isBusy;
 
     public UsersViewModel(UserService service, ICurrentUserContext current, IConfirmationService confirmation)
     {
@@ -49,6 +45,12 @@ public sealed partial class UsersViewModel : ViewModelBase
     }
     partial void OnSearchTextChanged(string value) => ApplyFilter();
     partial void OnFilterRoleChanged(RoleOption value) => ApplyFilter();
+    protected override void OnIsBusyChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsIdle));
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+
     private void ApplyFilter()
     {
         try { Users = _service.Filter(_all, SearchText, FilterRole.Value).Select(u => new UserRow(u)).ToArray(); }

@@ -1,9 +1,10 @@
 using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.BusinessLogic.Warehouses;
@@ -22,23 +23,6 @@ public class WarehousesViewModel : ViewModelBase
     public ObservableCollection<string> Locations { get; } = new();
 
     public bool CanManage => _userContext.IsAuthenticated && _userContext.IsAdmin;
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set
-        {
-            if (SetProperty(ref _isBusy, value))
-            {
-                OpenCreateFormCommand.NotifyCanExecuteChanged();
-                OpenEditFormCommand.NotifyCanExecuteChanged();
-                CancelFormCommand.NotifyCanExecuteChanged();
-                SaveWarehouseCommand.NotifyCanExecuteChanged();
-                DeleteWarehouseCommand.NotifyCanExecuteChanged();
-            }
-        }
-    }
-
-    private bool _isBusy;
 
     private string _searchText = "";
     public string SearchText
@@ -114,17 +98,6 @@ public class WarehousesViewModel : ViewModelBase
         }
     }
 
-    private string _errorMessage = "";
-    public string ErrorMessage
-    {
-        get => _errorMessage;
-        set
-        {
-            _errorMessage = value;
-            OnPropertyChanged(nameof(ErrorMessage));
-        }
-    }
-
     private Warehouse? _editingWarehouse;
 
     public IRelayCommand OpenCreateFormCommand { get; }
@@ -135,7 +108,8 @@ public class WarehousesViewModel : ViewModelBase
 
     public WarehousesViewModel(
         WarehouseService warehouseService,
-        ICurrentUserContext userContext)
+        ICurrentUserContext userContext,
+        ILogger<WarehousesViewModel> logger) : base(logger)
     {
         _warehouseService = warehouseService;
         _userContext = userContext;
@@ -160,25 +134,28 @@ public class WarehousesViewModel : ViewModelBase
         return _loadTask;
     }
 
+    protected override void OnIsBusyChanged(bool isBusy)
+    {
+        OpenCreateFormCommand.NotifyCanExecuteChanged();
+        OpenEditFormCommand.NotifyCanExecuteChanged();
+        CancelFormCommand.NotifyCanExecuteChanged();
+        SaveWarehouseCommand.NotifyCanExecuteChanged();
+        DeleteWarehouseCommand.NotifyCanExecuteChanged();
+    }
+
     private async Task LoadWarehousesAsync()
     {
-        if (IsBusy)
-            return;
-
-        IsBusy = true;
         try
         {
-            ErrorMessage = "";
-            var warehouses = await Task.Run(_warehouseService.GetAll);
-            SetWarehouses(warehouses);
-        }
-        catch (Exception error)
-        {
-            ErrorMessage = GetUserFacingErrorMessage(error, "Не вдалося завантажити список складів.");
+            await RunSafeAsync(async () =>
+            {
+                ErrorMessage = string.Empty;
+                var warehouses = await Task.Run(_warehouseService.GetAll);
+                SetWarehouses(warehouses);
+            }, "Не вдалося завантажити список складів.");
         }
         finally
         {
-            IsBusy = false;
             _loadTask = null;
         }
     }
@@ -222,8 +199,8 @@ public class WarehousesViewModel : ViewModelBase
         ).ToList();
 
         FilteredWarehouses.Clear();
-        foreach (var w in filtered)
-            FilteredWarehouses.Add(w);
+        foreach (var warehouse in filtered)
+            FilteredWarehouses.Add(warehouse);
     }
 
     private static string GetCity(string? address)
@@ -272,16 +249,15 @@ public class WarehousesViewModel : ViewModelBase
             return;
 
         ErrorMessage = "";
-
         if (string.IsNullOrWhiteSpace(FormName))
         {
             ErrorMessage = "Назва складу обов'язкова.";
             return;
         }
 
-        IsBusy = true;
-        try
+        await RunSafeAsync(async () =>
         {
+            ErrorMessage = string.Empty;
             var editingWarehouse = _editingWarehouse;
             var name = FormName;
             var address = FormAddress;
@@ -302,23 +278,7 @@ public class WarehousesViewModel : ViewModelBase
 
             CancelForm();
             await RefreshWarehousesAsync();
-        }
-        catch (ValidationException error)
-        {
-            ErrorMessage = error.Message;
-        }
-        catch (InvalidOperationException error)
-        {
-            ErrorMessage = error.Message;
-        }
-        catch (Exception error)
-        {
-            ErrorMessage = GetUserFacingErrorMessage(error, "Не вдалося зберегти склад.");
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        }, "Не вдалося зберегти склад.");
     }
 
     private async Task DeleteWarehouseAsync(Warehouse? warehouse)
@@ -333,24 +293,11 @@ public class WarehousesViewModel : ViewModelBase
 
         if (result != MessageBoxResult.Yes) return;
 
-        IsBusy = true;
-        try
+        await RunSafeAsync(async () =>
         {
-            ErrorMessage = "";
+            ErrorMessage = string.Empty;
             await Task.Run(() => _warehouseService.Delete(warehouse.Id));
             await RefreshWarehousesAsync();
-        }
-        catch (InvalidOperationException error)
-        {
-            ErrorMessage = error.Message;
-        }
-        catch (Exception error)
-        {
-            ErrorMessage = GetUserFacingErrorMessage(error, "Не вдалося видалити склад.");
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        }, "Не вдалося видалити склад.");
     }
 }

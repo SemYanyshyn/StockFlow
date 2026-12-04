@@ -89,6 +89,7 @@ internal static partial class Program
         services.AddTransient<ReportsViewModel>(); services.AddTransient<UsersViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddSingleton<IConfirmationService, Confirmation>();
+        services.AddSingleton<IReportFileDialog, ReportFileDialog>();
         return services.BuildServiceProvider();
     }
     private static async Task RunChecks()
@@ -326,7 +327,7 @@ internal static partial class Program
             await Render(reportsView, "reports-empty-period");
             movementGrid = Descendants<DataGrid>(reportsView)
                 .Single(grid => ReferenceEquals(grid.ItemsSource, reports.MovementRows));
-            Check(reports.ErrorMessage.Length == 0 &&
+            Check(string.IsNullOrEmpty(reports.ErrorMessage) &&
                   reports.MovementRows.Count == 0 &&
                   movementGrid.Items.Count == 0,
                 "екран звітів показує порожній стан для періоду без рухів");

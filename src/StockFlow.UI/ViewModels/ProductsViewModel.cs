@@ -31,9 +31,6 @@ public sealed partial class ProductsViewModel : ViewModelBase
     private bool _isEmpty;
 
     [ObservableProperty]
-    private string? _errorMessage;
-
-    [ObservableProperty]
     private string _newProductName = string.Empty;
 
     [ObservableProperty]

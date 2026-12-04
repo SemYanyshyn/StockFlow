@@ -69,7 +69,6 @@ public sealed partial class StockMovementsViewModel : ViewModelBase
     [ObservableProperty] private string? _emptyMessage;
     [ObservableProperty] private string? _listError;
     [ObservableProperty] private string? _filterError;
-    [ObservableProperty] private bool _isBusy;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsListOpen), nameof(HasDetails), nameof(Title), nameof(CanCreateMovement))]
     [NotifyCanExecuteChangedFor(nameof(CreateCommand))]
     private StockMovementRow? _details;
@@ -85,7 +84,7 @@ public sealed partial class StockMovementsViewModel : ViewModelBase
     internal TimeSpan SearchDelay { get; set; } = TimeSpan.FromMilliseconds(300);
     internal Task PendingApply { get; private set; } = Task.CompletedTask;
 
-    partial void OnIsBusyChanged(bool value)
+    protected override void OnIsBusyChanged(bool value)
     {
         ClearFiltersCommand.NotifyCanExecuteChanged();
         ViewCommand.NotifyCanExecuteChanged();
