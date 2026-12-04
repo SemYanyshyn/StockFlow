@@ -1,8 +1,10 @@
 using System;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.BusinessLogic.Warehouses;
 using StockFlow.Domain;
@@ -94,17 +96,6 @@ public class WarehousesViewModel : ViewModelBase
         }
     }
 
-    private string _errorMessage = "";
-    public string ErrorMessage
-    {
-        get => _errorMessage;
-        set
-        {
-            _errorMessage = value;
-            OnPropertyChanged(nameof(ErrorMessage));
-        }
-    }
-
     private Warehouse? _editingWarehouse;
 
     public ICommand OpenCreateFormCommand { get; }
@@ -115,7 +106,8 @@ public class WarehousesViewModel : ViewModelBase
 
     public WarehousesViewModel(
         WarehouseService warehouseService,
-        ICurrentUserContext userContext)
+        ICurrentUserContext userContext,
+        ILogger<WarehousesViewModel> logger) : base(logger)
     {
         _warehouseService = warehouseService;
         _userContext = userContext;
@@ -123,41 +115,41 @@ public class WarehousesViewModel : ViewModelBase
         OpenCreateFormCommand = new DelegateCommand(OpenCreateForm, () => CanManage);
         OpenEditFormCommand = new DelegateCommand<Warehouse>(OpenEditForm, w => CanManage && w != null);
         CancelFormCommand = new DelegateCommand(CancelForm);
-        SaveWarehouseCommand = new DelegateCommand(SaveWarehouse, () => CanManage);
+        SaveWarehouseCommand = new DelegateCommand(() => _ = SaveWarehouseAsync(), () => CanManage);
         DeleteWarehouseCommand = new DelegateCommand<Warehouse>(DeleteWarehouse, w => CanManage && w != null);
 
-        LoadWarehouses();
+        _ = LoadWarehousesAsync();
     }
 
-    private void LoadWarehouses()
+    private Task LoadWarehousesAsync() =>
+        RunSafeAsync(() =>
+        {
+            ErrorMessage = string.Empty;
+            LoadWarehousesCore();
+            return Task.CompletedTask;
+        }, "Не вдалося завантажити склади. Спробуйте ще раз.");
+
+    private void LoadWarehousesCore()
     {
-        try
+        Warehouses.Clear();
+        foreach (var w in _warehouseService.GetAll())
+            Warehouses.Add(w);
+
+        Locations.Clear();
+        Locations.Add("Усі");
+        foreach (var city in Warehouses
+                     .Select(w => GetCity(w.Address))
+                     .Where(c => !string.IsNullOrEmpty(c))
+                     .Distinct()
+                     .OrderBy(x => x))
         {
-            ErrorMessage = "";
-            Warehouses.Clear();
-            foreach (var w in _warehouseService.GetAll())
-                Warehouses.Add(w);
-
-            Locations.Clear();
-            Locations.Add("Усі");
-            foreach (var city in Warehouses
-                         .Select(w => GetCity(w.Address))
-                         .Where(c => !string.IsNullOrEmpty(c))
-                         .Distinct()
-                         .OrderBy(x => x))
-            {
-                Locations.Add(city);
-            }
-
-            if (!Locations.Contains(SelectedLocation))
-                SelectedLocation = "Усі";
-
-            ApplyFilter();
+            Locations.Add(city);
         }
-        catch (Exception ex)
-        {
-            ErrorMessage = ex.Message;
-        }
+
+        if (!Locations.Contains(SelectedLocation))
+            SelectedLocation = "Усі";
+
+        ApplyFilter();
     }
 
     private void ApplyFilter()
@@ -211,18 +203,18 @@ public class WarehousesViewModel : ViewModelBase
         FormAddress = "";
     }
 
-    private void SaveWarehouse()
+    private Task SaveWarehouseAsync()
     {
-        ErrorMessage = "";
-
+        ErrorMessage = null;
         if (string.IsNullOrWhiteSpace(FormName))
         {
             ErrorMessage = "Назва складу обов'язкова.";
-            return;
+            return Task.CompletedTask;
         }
 
-        try
+        return RunSafeAsync(() =>
         {
+            ErrorMessage = string.Empty;
             if (_editingWarehouse == null)
             {
                 _warehouseService.Add(FormName, FormAddress);
@@ -234,13 +226,10 @@ public class WarehousesViewModel : ViewModelBase
                 _warehouseService.Update(_editingWarehouse);
             }
 
-            LoadWarehouses();
+            LoadWarehousesCore();
             CancelForm();
-        }
-        catch (Exception ex)
-        {
-            ErrorMessage = ex.Message;
-        }
+            return Task.CompletedTask;
+        }, "Не вдалося зберегти склад. Спробуйте ще раз.");
     }
 
     private void DeleteWarehouse(Warehouse? warehouse)
@@ -255,16 +244,13 @@ public class WarehousesViewModel : ViewModelBase
 
         if (result != MessageBoxResult.Yes) return;
 
-        try
+        _ = RunSafeAsync(() =>
         {
-            ErrorMessage = "";
+            ErrorMessage = string.Empty;
             _warehouseService.Delete(warehouse.Id);
-            LoadWarehouses();
-        }
-        catch (Exception ex)
-        {
-            ErrorMessage = ex.Message;
-        }
+            LoadWarehousesCore();
+            return Task.CompletedTask;
+        }, "Не вдалося видалити склад. Спробуйте ще раз.");
     }
 
     private sealed class DelegateCommand : ICommand

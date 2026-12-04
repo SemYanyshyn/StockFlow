@@ -16,37 +16,36 @@
 
 - Успадковує базовий клас `ViewModelBase`.
 - Залежності (сервіси) приймає через конструктор (DI).
-- Асинхронне завантаження даних виконується методом `LoadAsync()`.
+- `ILogger<НазваViewModel>` приймає через конструктор і передає в `ViewModelBase`.
+- Асинхронні операції обгортає у `RunSafeAsync`; спільні властивості `IsBusy` та `ErrorMessage` надає базовий клас.
 
 Приклад:
 
 ```csharp
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 
 namespace StockFlow.UI.ViewModels;
 
 public partial class ExampleViewModel : ViewModelBase
 {
     [ObservableProperty]
-    private bool _isLoading;
-
-    [ObservableProperty]
     private string _searchText = string.Empty;
 
-    public ExampleViewModel(/* сервіси через DI */)
+    private readonly ExampleService _service;
+
+    public ExampleViewModel(ExampleService service, ILogger<ExampleViewModel> logger) : base(logger)
     {
+        _service = service;
     }
 
-    public async Task LoadAsync()
-    {
-        IsLoading = true;
-        // Завантаження даних у фоновому потоці через Task.Run(...)
-        IsLoading = false;
-    }
+    public Task LoadAsync() =>
+        RunSafeAsync(() => _service.LoadAsync(), "Не вдалося завантажити дані. Спробуйте ще раз.");
 }
 ```
+
+`ValidationException` показується користувачу своїм повідомленням і не журналюється як помилка. Інші винятки записуються на рівні `Error`, але в журналі немає тексту винятку, який міг би містити пароль, рядок підключення або SQL; інтерфейс показує безпечний `userMessage`. Журналювання вже реєструється через `AddStockFlow` під час налаштування DI.
 
 ### 1.2. Розмітка та Code-Behind (View)
 

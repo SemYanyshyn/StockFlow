@@ -22,8 +22,6 @@ public sealed class SuppliersViewModel : ViewModelBase
     private string _newName = string.Empty;
     private string _newPhone = string.Empty;
     private string _newEmail = string.Empty;
-    private string? _errorMessage;
-    private bool _isBusy;
     private bool _isEditorOpen;
     private bool _isEmpty;
 
@@ -85,18 +83,6 @@ public sealed class SuppliersViewModel : ViewModelBase
     {
         get => _newEmail;
         set => SetProperty(ref _newEmail, value);
-    }
-
-    public string? ErrorMessage
-    {
-        get => _errorMessage;
-        private set => SetProperty(ref _errorMessage, value);
-    }
-
-    public bool IsBusy
-    {
-        get => _isBusy;
-        private set => SetProperty(ref _isBusy, value);
     }
 
     public bool IsEditorOpen

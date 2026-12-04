@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Warehouses;
 using StockFlow.Domain;
@@ -63,36 +65,22 @@ public class StockBalancesViewModel : ViewModelBase
         }
     }
 
-    private string _errorMessage = string.Empty;
-    public string ErrorMessage
-    {
-        get => _errorMessage;
-        private set
-        {
-            if (_errorMessage != value)
-            {
-                _errorMessage = value;
-                OnPropertyChanged(nameof(ErrorMessage));
-            }
-        }
-    }
-
     public StockBalancesViewModel(
         StockService stockService,
-        WarehouseService warehouseService)
+        WarehouseService warehouseService,
+        ILogger<StockBalancesViewModel> logger) : base(logger)
     {
         _stockService = stockService;
         _warehouseService = warehouseService;
 
-        LoadData();
+        _ = LoadDataAsync();
     }
 
-    private void LoadData()
+    private async Task LoadDataAsync()
     {
-        try
+        await RunSafeAsync(() =>
         {
             ErrorMessage = string.Empty;
-
             Warehouses.Clear();
             var allOption = new Warehouse { Id = 0, Name = "Усі склади" };
             Warehouses.Add(allOption);
@@ -118,10 +106,12 @@ public class StockBalancesViewModel : ViewModelBase
             }
 
             ApplyFilter();
-        }
-        catch (Exception ex)
+            return Task.CompletedTask;
+        }, "Не вдалося завантажити залишки. Спробуйте ще раз.");
+
+        if (ErrorMessage is not null)
         {
-            ErrorMessage = ex.Message;
+            _allRows.Clear();
             FilteredRows.Clear();
             OnPropertyChanged(nameof(IsEmpty));
         }

@@ -50,7 +50,6 @@ public sealed partial class StockMovementEditorViewModel : ViewModelBase
     [ObservableProperty] private DateTime? _date = DateTime.Today;
     [ObservableProperty] private string _quantityText = "";
     [ObservableProperty] private string _note = "";
-    [ObservableProperty] private string? _errorMessage;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanEdit))]
     [NotifyCanExecuteChangedFor(nameof(CancelCommand), nameof(SaveCommand))]
     private bool _isSaving;

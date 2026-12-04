@@ -2,7 +2,9 @@ using System;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows.Input;
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using StockFlow.BusinessLogic;
 
@@ -37,7 +39,7 @@ public class ReportsViewModel : ViewModelBase
                 OnPropertyChanged(nameof(IsStockReport));
                 OnPropertyChanged(nameof(IsMovementReport));
                 OnPropertyChanged(nameof(IsPeriodVisible));
-                GenerateReport();
+                _ = GenerateReportAsync();
             }
         }
     }
@@ -74,36 +76,23 @@ public class ReportsViewModel : ViewModelBase
         }
     }
 
-    private string _errorMessage = string.Empty;
-    public string ErrorMessage
-    {
-        get => _errorMessage;
-        private set
-        {
-            if (_errorMessage != value)
-            {
-                _errorMessage = value;
-                OnPropertyChanged(nameof(ErrorMessage));
-            }
-        }
-    }
-
     public ICommand GenerateReportCommand { get; }
     public ICommand ExportCsvCommand { get; }
 
-    public ReportsViewModel(StockReportingQueryService queryService)
+    public ReportsViewModel(
+        StockReportingQueryService queryService,
+        ILogger<ReportsViewModel> logger) : base(logger)
     {
         _queryService = queryService;
 
-        GenerateReportCommand = new DelegateCommand(GenerateReport);
-        ExportCsvCommand = new DelegateCommand(ExportCsv);
+        GenerateReportCommand = new DelegateCommand(() => _ = GenerateReportAsync());
+        ExportCsvCommand = new DelegateCommand(() => _ = ExportCsvAsync());
 
-        GenerateReport();
+        _ = GenerateReportAsync();
     }
 
-    private void GenerateReport()
-    {
-        try
+    private Task GenerateReportAsync() =>
+        RunSafeAsync(() =>
         {
             ErrorMessage = string.Empty;
 
@@ -135,19 +124,13 @@ public class ReportsViewModel : ViewModelBase
                         BalanceDisplay: $"{row.CurrentBalance} {unit}"));
                 }
             }
-        }
-        catch (Exception ex)
-        {
-            ErrorMessage = ex.Message;
-        }
-    }
+            return Task.CompletedTask;
+        }, "Не вдалося сформувати звіт. Спробуйте ще раз.");
 
-    private void ExportCsv()
-    {
-        try
+    private Task ExportCsvAsync() =>
+        RunSafeAsync(() =>
         {
             ErrorMessage = string.Empty;
-
             var dialog = new SaveFileDialog
             {
                 Filter = "CSV файл (*.csv)|*.csv",
@@ -157,7 +140,7 @@ public class ReportsViewModel : ViewModelBase
             };
 
             if (dialog.ShowDialog() != true)
-                return;
+                return Task.CompletedTask;
 
             var sb = new StringBuilder();
             if (IsStockReport)
@@ -174,12 +157,8 @@ public class ReportsViewModel : ViewModelBase
             }
 
             File.WriteAllText(dialog.FileName, sb.ToString(), new UTF8Encoding(true));
-        }
-        catch (Exception ex)
-        {
-            ErrorMessage = ex.Message;
-        }
-    }
+            return Task.CompletedTask;
+        }, "Не вдалося експортувати звіт. Спробуйте ще раз.");
 
     private static string Escape(string value) =>
         $"\"{value.Replace("\"", "\"\"")}\"";

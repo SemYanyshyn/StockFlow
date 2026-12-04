@@ -268,7 +268,7 @@ internal static partial class Program
             reports.GenerateReportCommand.Execute(null);
             await Render(reportsView, "reports-empty-period");
             movementGrid = Descendants<DataGrid>(reportsView).Single(grid => grid.Visibility == Visibility.Visible);
-            Check(reports.ErrorMessage.Length == 0 &&
+            Check(string.IsNullOrEmpty(reports.ErrorMessage) &&
                   reports.MovementRows.Count == 0 &&
                   movementGrid.Items.Count == 0,
                 "екран звітів показує порожній стан для періоду без рухів");
