@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.DataAccess.Products;
@@ -76,7 +78,7 @@ public sealed class ProductServiceTests
     private static (ProductService Service, FakeProductRepository Repository) Create(UserRole role = UserRole.Admin)
     {
         var repository = new FakeProductRepository();
-        return (new ProductService(repository, new TemporaryUserContext(role)), repository);
+        return (new ProductService(repository, new TemporaryUserContext(role), NullLogger<ProductService>.Instance), repository);
     }
 
     private static readonly Product[] Products =
@@ -92,11 +94,17 @@ public sealed class ProductServiceTests
     [Fact]
     public void NullRepositoryIsRejected() =>
         Assert.Throws<ArgumentNullException>(() =>
-            new ProductService(null!, new TemporaryUserContext(UserRole.Admin)));
+            new ProductService(null!, new TemporaryUserContext(UserRole.Admin), NullLogger<ProductService>.Instance));
 
     [Fact]
     public void NullUserContextIsRejected() =>
-        Assert.Throws<ArgumentNullException>(() => new ProductService(new FakeProductRepository(), null!));
+        Assert.Throws<ArgumentNullException>(() =>
+            new ProductService(new FakeProductRepository(), null!, NullLogger<ProductService>.Instance));
+
+    [Fact]
+    public void NullLoggerIsRejected() =>
+        Assert.Throws<ArgumentNullException>(() =>
+            new ProductService(new FakeProductRepository(), new TemporaryUserContext(UserRole.Admin), null!));
 
     [Fact]
     public void GetAllReturnsRepositoryProducts()
@@ -329,5 +337,138 @@ public sealed class ProductServiceTests
         repository.ThrowInUseOnDelete = true;
         var error = Assert.Throws<ValidationException>(() => service.Delete(1));
         Assert.Equal(ProductService.InUseMessage, error.Message);
+    }
+
+    private sealed class HashedAdminContext : ICurrentUserContext
+    {
+        public User CurrentUser { get; } = new()
+        {
+            Id = 1,
+            Username = "admin",
+            FullName = "Адміністратор",
+            Role = UserRole.Admin,
+            PasswordHash = SecretMarker
+        };
+    }
+
+    private const string SecretMarker = "PBKDF2$secret-marker";
+
+    private static (ProductService Service, FakeProductRepository Repository, FakeLogger<ProductService> Logger) CreateLoggedWithMilk(
+        UserRole role = UserRole.Admin)
+    {
+        var repository = new FakeProductRepository();
+        repository.Products.Add(new Product { Id = 1, Name = "Молоко", Unit = UnitOfMeasure.Liter, CategoryId = 1 });
+        var logger = new FakeLogger<ProductService>();
+        ICurrentUserContext user = role == UserRole.Admin ? new HashedAdminContext() : new TemporaryUserContext(role);
+        return (new ProductService(repository, user, logger), repository, logger);
+    }
+
+    [Fact]
+    public void AddWritesInformationWithIdNameAndUser()
+    {
+        var (service, _, logger) = CreateLoggedWithMilk();
+        service.Add("Кефір", 1, UnitOfMeasure.Liter);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Information, entry.Level);
+        Assert.Contains("2", entry.Message);
+        Assert.Contains("Кефір", entry.Message);
+        Assert.Contains("admin", entry.Message);
+    }
+
+    [Fact]
+    public void UpdateWritesInformationWithNewValues()
+    {
+        var (service, _, logger) = CreateLoggedWithMilk();
+        service.Update(1, "Молоко 2,5%", 2, UnitOfMeasure.Liter);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Information, entry.Level);
+        Assert.Contains("Молоко 2,5%", entry.Message);
+    }
+
+    [Fact]
+    public void DeleteWritesInformationWithIdAndName()
+    {
+        var (service, _, logger) = CreateLoggedWithMilk();
+        service.Delete(1);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Information, entry.Level);
+        Assert.Contains("1", entry.Message);
+        Assert.Contains("Молоко", entry.Message);
+        Assert.Contains("admin", entry.Message);
+    }
+
+    [Fact]
+    public void LockedUnitChangeWritesWarning()
+    {
+        var (service, repository, logger) = CreateLoggedWithMilk();
+        repository.ProductsWithRecords.Add(1);
+        Assert.Throws<ValidationException>(() => service.Update(1, "Молоко", 1, UnitOfMeasure.Kilogram));
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("Liter", entry.Message);
+        Assert.Contains("Kilogram", entry.Message);
+    }
+
+    [Fact]
+    public void DeletingProductWithRecordsWritesWarning()
+    {
+        var (service, repository, logger) = CreateLoggedWithMilk();
+        repository.ProductsWithRecords.Add(1);
+        Assert.Throws<ValidationException>(() => service.Delete(1));
+        Assert.Equal(LogLevel.Warning, Assert.Single(logger.Entries).Level);
+    }
+
+    [Fact]
+    public void ForeignKeyViolationOnDeleteWritesWarning()
+    {
+        var (service, repository, logger) = CreateLoggedWithMilk();
+        repository.ThrowInUseOnDelete = true;
+        Assert.Throws<ValidationException>(() => service.Delete(1));
+        Assert.Equal(LogLevel.Warning, Assert.Single(logger.Entries).Level);
+    }
+
+    [Fact]
+    public void MissingProductWritesWarning()
+    {
+        var (service, _, logger) = CreateLoggedWithMilk();
+        Assert.Throws<ValidationException>(() => service.Update(99, "Кефір", 1, UnitOfMeasure.Liter));
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("99", entry.Message);
+    }
+
+    [Fact]
+    public void EmployeeRefusalWritesWarningWithLoginAndRole()
+    {
+        var (service, _, logger) = CreateLoggedWithMilk(UserRole.Employee);
+        Assert.Throws<ValidationException>(() => service.Add("Кефір", 1, UnitOfMeasure.Liter));
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("employee", entry.Message);
+        Assert.Contains("Employee", entry.Message);
+    }
+
+    [Fact]
+    public void ValidationErrorWritesNothing()
+    {
+        var (service, _, logger) = CreateLoggedWithMilk();
+        Assert.Throws<ValidationException>(() => service.Add(" ", 1, UnitOfMeasure.Liter));
+        Assert.Throws<ValidationException>(() => service.Add(new string('я', Product.MaxNameLength + 1), 1, UnitOfMeasure.Liter));
+        Assert.Throws<ValidationException>(() => service.Add("Кефір", null, UnitOfMeasure.Liter));
+        Assert.Throws<ValidationException>(() => service.Update(1, "Кефір", 1, null));
+        Assert.Empty(logger.Entries);
+    }
+
+    [Fact]
+    public void LogEntriesNeverContainPasswordHash()
+    {
+        var (service, repository, logger) = CreateLoggedWithMilk();
+        service.Add("Кефір", 1, UnitOfMeasure.Liter);
+        service.Update(2, "Ряжанка", 1, UnitOfMeasure.Liter);
+        repository.ProductsWithRecords.Add(1);
+        Assert.Throws<ValidationException>(() => service.Delete(1));
+        service.Delete(2);
+        Assert.NotEmpty(logger.Entries);
+        Assert.All(logger.Entries, entry => Assert.DoesNotContain(SecretMarker, entry.Message));
     }
 }

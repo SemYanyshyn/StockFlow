@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
@@ -203,8 +204,8 @@ try
 
     // Product and category repositories against the real schema, with their services where they read repository data.
     var products = new ProductRepository(factory);
-    var categoryService = new CategoryService(categories, adminContext);
-    var productService = new ProductService(products, adminContext);
+    var categoryService = new CategoryService(categories, adminContext, NullLogger<CategoryService>.Instance);
+    var productService = new ProductService(products, adminContext, NullLogger<ProductService>.Instance);
     void ExpectRejected<TException>(Action action, string description, Func<TException, bool>? matches = null) where TException : Exception
     {
         try { action(); throw new InvalidOperationException("Expected rejection: " + description); }
