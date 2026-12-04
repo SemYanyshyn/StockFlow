@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic;
 using StockFlow.Domain;
 
@@ -10,12 +11,14 @@ public sealed partial class StockMovementEditorViewModel : ViewModelBase
 {
     private readonly IStockMovementEditorService _service;
     private readonly Func<Task> _onSaved;
+    private readonly ILogger<StockMovementEditorViewModel> _logger;
 
     public StockMovementEditorViewModel(StockMovementEditorData data, IStockMovementEditorService service,
-        Action onCancelled, Func<Task> onSaved)
+        Action onCancelled, Func<Task> onSaved, ILogger<StockMovementEditorViewModel> logger)
     {
         _service = service;
         _onSaved = onSaved;
+        _logger = logger;
         Number = data.Number;
         ResponsibleName = data.ResponsibleName;
         Products = data.Products;
@@ -98,7 +101,11 @@ public sealed partial class StockMovementEditorViewModel : ViewModelBase
             if (!result.IsSuccess) { ErrorMessage = result.Error; return; }
             await _onSaved();
         }
-        catch (Exception) { ErrorMessage = "Не вдалося зберегти накладну. Спробуйте ще раз."; }
+        catch (Exception error)
+        {
+            StockMovementDiagnostics.LogFailure(_logger, LogLevel.Error, "збереження форми", error);
+            ErrorMessage = "Не вдалося зберегти накладну. Спробуйте ще раз.";
+        }
         finally { IsSaving = false; }
     }
 }
