@@ -89,6 +89,7 @@ internal static partial class Program
         services.AddTransient<ReportsViewModel>(); services.AddTransient<UsersViewModel>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddSingleton<IConfirmationService, Confirmation>();
+        services.AddSingleton<IReportFileDialog, ReportFileDialog>();
         return services.BuildServiceProvider();
     }
     private static async Task RunChecks()

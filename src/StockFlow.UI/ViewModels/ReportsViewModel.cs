@@ -5,11 +5,11 @@ using System.Text;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
-using Microsoft.Win32;
 using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Warehouses;
 using StockFlow.Domain;
+using StockFlow.UI.Services;
 
 namespace StockFlow.UI.ViewModels;
 
@@ -20,6 +20,7 @@ public class ReportsViewModel : ViewModelBase
 
     private readonly StockReportingQueryService _queryService;
     private readonly WarehouseService _warehouseService;
+    private readonly IReportFileDialog _reportFileDialog;
     private Task? _loadTask;
     private string _selectedReportType = StockReportType;
     private Warehouse? _selectedWarehouse;
@@ -80,10 +81,12 @@ public class ReportsViewModel : ViewModelBase
     public ReportsViewModel(
         StockReportingQueryService queryService,
         WarehouseService warehouseService,
+        IReportFileDialog reportFileDialog,
         ILogger<ReportsViewModel> logger) : base(logger)
     {
         _queryService = queryService;
         _warehouseService = warehouseService;
+        _reportFileDialog = reportFileDialog;
         GenerateReportCommand = new AsyncRelayCommand(GenerateReportAsync, () => !IsBusy);
         ExportCsvCommand = new AsyncRelayCommand(ExportCsvAsync, () => !IsBusy);
 
@@ -200,15 +203,11 @@ public class ReportsViewModel : ViewModelBase
         RunSafeAsync(() =>
         {
             ErrorMessage = string.Empty;
-            var dialog = new SaveFileDialog
-            {
-                Filter = "CSV файл (*.csv)|*.csv",
-                FileName = IsStockReport
+            var fileName = _reportFileDialog.ShowCsvSaveDialog(
+                IsStockReport
                     ? $"stock_report_{DateTime.Today:yyyy-MM-dd}.csv"
-                    : $"movements_report_{DateTime.Today:yyyy-MM-dd}.csv"
-            };
-
-            if (dialog.ShowDialog() != true)
+                    : $"movements_report_{DateTime.Today:yyyy-MM-dd}.csv");
+            if (fileName is null)
                 return Task.CompletedTask;
 
             var sb = new StringBuilder();
@@ -230,7 +229,7 @@ public class ReportsViewModel : ViewModelBase
                     sb.AppendLine($"{Escape(total.WarehouseName)};{Escape(total.UnitDisplay)};{Escape(total.IncomingDisplay)};{Escape(total.OutgoingDisplay)};{Escape(total.BalanceDisplay)}");
             }
 
-            File.WriteAllText(dialog.FileName, sb.ToString(), new UTF8Encoding(true));
+            File.WriteAllText(fileName, sb.ToString(), new UTF8Encoding(true));
             return Task.CompletedTask;
         }, "Не вдалося експортувати звіт у CSV.");
 

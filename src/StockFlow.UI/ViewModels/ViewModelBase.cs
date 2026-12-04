@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using StockFlow.BusinessLogic;
+using BusinessValidationException = StockFlow.BusinessLogic.Products.ValidationException;
 
 namespace StockFlow.UI.ViewModels
 {
@@ -60,6 +61,10 @@ namespace StockFlow.UI.ViewModels
                 await action();
             }
             catch (ValidationException error)
+            {
+                ErrorMessage = error.Message;
+            }
+            catch (BusinessValidationException error)
             {
                 ErrorMessage = error.Message;
             }
