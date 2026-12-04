@@ -21,7 +21,7 @@ jobs:
       - name: Setup .NET 8
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          global-json-file: global.json
 
       - name: Restore
         run: dotnet restore StockFlow.sln
@@ -32,15 +32,35 @@ jobs:
       - name: Build with warnings as errors
         run: dotnet build StockFlow.sln -c Release --no-restore -warnaserror
 
+      - name: Verify check projects outside the solution
+        shell: pwsh
+        run: |
+          foreach ($name in 'DatabaseChecks', 'WindowsChecks', 'MovementChecks') {
+            $project = "tests/StockFlow.$name/StockFlow.$name.csproj"
+            dotnet format $project --verify-no-changes
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            dotnet build $project -c Release -warnaserror
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
       - name: Test with coverage
-        run: dotnet test tests/StockFlow.Tests/StockFlow.Tests.csproj -c Release --no-build --no-restore --collect "XPlat Code Coverage" --results-directory TestResults/ci
+        run: dotnet test tests/StockFlow.Tests/StockFlow.Tests.csproj -c Release --no-build --no-restore --logger trx --collect "XPlat Code Coverage" --results-directory TestResults/ci
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/ci/**/*.trx
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Generate coverage report
         shell: pwsh
         run: |
           dotnet tool install dotnet-reportgenerator-globaltool --version 5.4.12 --tool-path "$env:RUNNER_TEMP/stockflow-tools"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "$env:RUNNER_TEMP/stockflow-tools/reportgenerator.exe" "-reports:TestResults/ci/**/coverage.cobertura.xml" "-targetdir:TestResults/coverage" "-reporttypes:Html;MarkdownSummaryGithub"
+          & "$env:RUNNER_TEMP/stockflow-tools/reportgenerator.exe" "-reports:TestResults/ci/*/coverage.cobertura.xml" "-targetdir:TestResults/coverage" "-reporttypes:Html;MarkdownSummaryGithub"
 
       - name: Publish coverage summary
         shell: pwsh
@@ -91,7 +111,7 @@ jobs:
       - name: Setup .NET 8
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          global-json-file: global.json
 
       - name: Initialize isolated database
         run: psql -X -v ON_ERROR_STOP=1 -f database/01_schema.sql -f database/02_seed.sql
@@ -109,6 +129,10 @@ jobs:
           export STOCKFLOW_TEST_CONNECTION="Host=$PGHOST;Port=$PGPORT;Database=$PGDATABASE;Username=$PGUSER;Password=$PGPASSWORD;Timeout=3;Command Timeout=15"
           dotnet run --project tests/StockFlow.MovementChecks -c Release
 
+      - name: Show PostgreSQL logs
+        if: failure()
+        run: docker logs "${{ job.services.postgres.id }}"
+
   windows-checks:
     name: windows-checks
     runs-on: windows-latest
@@ -121,12 +145,26 @@ jobs:
       - name: Setup .NET 8
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          global-json-file: global.json
 
       - name: Run isolated PostgreSQL and WPF checks
         shell: powershell
+        env:
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
         run: |
           if (-not $env:PGBIN -or -not (Test-Path (Join-Path $env:PGBIN 'initdb.exe'))) {
             throw 'The Windows runner must provide PostgreSQL binaries in PGBIN.'
           }
           .\scripts\Verify-Isolated.ps1 -PostgreSqlBin $env:PGBIN
+
+      - name: Upload isolated check logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-check-logs
+          path: |
+            TestResults/isolated-checks/
+            ${{ runner.temp }}/stockflow-check-*/*.log
+          if-no-files-found: ignore
+          retention-days: 14
