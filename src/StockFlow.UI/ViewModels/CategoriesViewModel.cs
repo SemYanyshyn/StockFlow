@@ -67,16 +67,14 @@ public sealed partial class CategoriesViewModel : ViewModelBase
     private async Task LoadAsync()
     {
         ErrorMessage = null;
-        try
-        {
-            _allCategories = await Task.Run(() => _categoryService.GetAll());
-        }
-        catch (Exception error)
-        {
-            _logger.LogError(error, "Не вдалося завантажити категорії");
-            _allCategories = Array.Empty<Category>();
-            ErrorMessage = DataErrorText.From(error);
-        }
+        await ExecuteSafelyAsync(
+            async () => _allCategories = await Task.Run(() => _categoryService.GetAll()),
+            error =>
+            {
+                _logger.LogError(error, "Не вдалося завантажити категорії");
+                _allCategories = Array.Empty<Category>();
+                ErrorMessage = DataErrorText.From(error);
+            });
 
         ApplyFilter();
     }
@@ -91,7 +89,7 @@ public sealed partial class CategoriesViewModel : ViewModelBase
     private async Task SaveAsync()
     {
         ErrorMessage = null;
-        try
+        var saved = await ExecuteSafelyAsync(async () =>
         {
             var name = NewCategoryName;
             var editing = EditingCategory;
@@ -105,14 +103,14 @@ public sealed partial class CategoriesViewModel : ViewModelBase
             }
 
             CloseForm();
-        }
-        catch (ValidationException error)
+        }, error =>
         {
-            ErrorMessage = error.Message;
-            return;
-        }
-        catch (Exception error)
-        {
+            if (error is ValidationException validationError)
+            {
+                ErrorMessage = validationError.Message;
+                return;
+            }
+
             if (EditingCategory is { } editedCategory)
             {
                 _logger.LogError(error, "Не вдалося змінити категорію {CategoryId}", editedCategory.Id);
@@ -123,6 +121,9 @@ public sealed partial class CategoriesViewModel : ViewModelBase
             }
 
             ErrorMessage = DataErrorText.From(error);
+        });
+        if (!saved)
+        {
             return;
         }
 
@@ -165,19 +166,21 @@ public sealed partial class CategoriesViewModel : ViewModelBase
             return;
         }
 
-        try
+        var deleted = await ExecuteSafelyAsync(
+            () => Task.Run(() => _categoryService.Delete(category.Id)),
+            error =>
         {
-            await Task.Run(() => _categoryService.Delete(category.Id));
-        }
-        catch (ValidationException error)
-        {
-            ErrorMessage = error.Message;
-            return;
-        }
-        catch (Exception error)
-        {
+            if (error is ValidationException validationError)
+            {
+                ErrorMessage = validationError.Message;
+                return;
+            }
+
             _logger.LogError(error, "Не вдалося видалити категорію {CategoryId}", category.Id);
             ErrorMessage = DataErrorText.From(error);
+        });
+        if (!deleted)
+        {
             return;
         }
 

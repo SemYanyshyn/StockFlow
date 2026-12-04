@@ -419,7 +419,8 @@ internal static partial class Program
         var first = suppliers.Suppliers[0];
         suppliers.SearchText = first.Name;
         suppliers.EditCommand.Execute(first);
-        Check(suppliers.NewName == first.Name && suppliers.NewPhone == (first.Phone ?? ""), "supplier editor prefill");
+        Check(suppliers.NewName == first.Name && suppliers.NewPhone == (first.Phone ?? "") &&
+            suppliers.NewEmail == (first.Email ?? ""), "supplier editor prefills name and both contacts");
         suppliers.NewName = "Cancelled";
         suppliers.CancelEditorCommand.Execute(null);
         Check(first.Name != "Cancelled" && !suppliers.IsEditorOpen, "supplier cancellation leaves original unchanged");
@@ -448,6 +449,9 @@ internal static partial class Program
         Check(users.Users.Any(u => u.Username == "ui_check") && !users.IsEditorOpen, "user creation command and list refresh");
         users.SearchText = "ІВАН";
         Check(users.Users.Count == 1, "user Cyrillic case-insensitive search");
+        users.SearchText = "UI_CHECK";
+        Check(users.Users.Single().Username == "ui_check", "user login search ignores case");
+        users.SearchText = "ІВАН";
         var row = users.Users[0]; users.EditCommand.Execute(row);
         Check(users.EditorUsername == row.Username && users.EditorFullName == row.FullName && users.IsEditing, "user editor prefill and immutable login mode");
         users.EditorFullName = "Changed"; users.CancelCommand.Execute(null);
@@ -458,7 +462,8 @@ internal static partial class Program
         users.FilterRole = users.FilterRoles[1]; Check(users.IsEmpty, "role filter displays empty-result state");
         users.FilterRole = users.FilterRoles[0];
         await users.ToggleCommand.ExecuteAsync(users.Users.Single());
-        Check(!users.Users.Single().User.IsActive, "user block updates status");
+        Check(!users.Users.Single().User.IsActive && users.Users.Single().StatusText == "Заблокований",
+            "user block shows blocked status");
         await users.ToggleCommand.ExecuteAsync(users.Users.Single());
         Check(users.Users.Single().User.IsActive, "user unblock updates status");
         users.SearchText = "";

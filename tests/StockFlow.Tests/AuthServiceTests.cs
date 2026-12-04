@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.DataAccess.Users;
@@ -8,12 +9,149 @@ namespace StockFlow.Tests;
 
 public sealed class AuthServiceTests
 {
+    private const string LegacyPassword = "1234567";
+
+    private sealed class TestClock : TimeProvider
+    {
+        private long _timestamp;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _timestamp;
+        public void Advance(TimeSpan interval) => _timestamp += interval.Ticks;
+    }
+
+    private sealed class TestHasher : IPasswordHasher
+    {
+        public string Hash(string password) => throw new NotSupportedException();
+        public bool Verify(string password, string encodedHash) => password == LegacyPassword;
+    }
+
+    private static (AuthService Auth, TestClock Clock, FakeLogger<AuthService> Logger, AuthenticatedUserContext Context, Repository Repository)
+        CreateThrottleFixture()
+    {
+        var repository = new Repository { User = new User { Id = 42, Username = "demo" } };
+        var context = new AuthenticatedUserContext();
+        var clock = new TestClock();
+        var logger = new FakeLogger<AuthService>();
+        return (new AuthService(() => repository, new TestHasher(), context, logger, clock), clock, logger, context, repository);
+    }
+
+    [Fact]
+    public void FiveFailuresBlockSixthAttemptUntilFiveMinutesHaveElapsed()
+    {
+        var (auth, clock, logger, context, repository) = CreateThrottleFixture();
+        for (var attempt = 0; attempt < 5; attempt++)
+            Assert.Equal(AuthService.InvalidCredentialsMessage,
+                Assert.Throws<ValidationException>(() => auth.Login("demo", "wrong")).Message);
+
+        Assert.Equal(AuthService.RetryLaterMessage,
+            Assert.Throws<ValidationException>(() => auth.Login(" demo ", LegacyPassword)).Message);
+        Assert.False(context.IsAuthenticated);
+        Assert.Equal(5, repository.LookupCount);
+        Assert.Single(logger.At(LogLevel.Warning), entry => entry.Message == "Login rate limit applied after repeated failures");
+
+        clock.Advance(TimeSpan.FromMinutes(5) - TimeSpan.FromTicks(1));
+        Assert.Equal(AuthService.RetryLaterMessage, Assert.Throws<ValidationException>(() => auth.Login("demo", LegacyPassword)).Message);
+        Assert.Equal(5, repository.LookupCount);
+        clock.Advance(TimeSpan.FromTicks(1));
+        auth.Login("demo", LegacyPassword);
+        Assert.True(context.IsAuthenticated);
+    }
+
+    [Fact]
+    public void SuccessfulLoginResetsPreviousFailures()
+    {
+        var (auth, _, _, context, _) = CreateThrottleFixture();
+        for (var group = 0; group < 2; group++)
+        {
+            for (var attempt = 0; attempt < 4; attempt++)
+                Assert.Throws<ValidationException>(() => auth.Login("demo", "wrong"));
+            auth.Login("demo", LegacyPassword);
+            Assert.True(context.IsAuthenticated);
+        }
+    }
+
+    [Fact]
+    public void CountsOnlyRecentFailuresForTheSameCaseSensitiveLogin()
+    {
+        var (auth, clock, logger, context, _) = CreateThrottleFixture();
+        Assert.Throws<ValidationException>(() => auth.Login("demo", "wrong"));
+        clock.Advance(TimeSpan.FromMinutes(4));
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            Assert.Throws<ValidationException>(() => auth.Login("demo", "wrong"));
+            Assert.Throws<ValidationException>(() => auth.Login("DEMO", "wrong"));
+        }
+        clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Throws<ValidationException>(() => auth.Login("demo", "wrong"));
+        auth.Login("demo", LegacyPassword);
+        Assert.True(context.IsAuthenticated);
+        Assert.DoesNotContain(logger.Entries, entry => entry.Message.Contains("rate limit"));
+    }
+
+    [Theory]
+    [InlineData(UserRole.Admin)]
+    [InlineData(UserRole.Employee)]
+    public void LoginLogsOutcomesWithoutCredentialsOrProviderException(UserRole role)
+    {
+        const string password = "Audit-Only-Password";
+        var hasher = new Pbkdf2PasswordHasher();
+        var hash = hasher.Hash(password);
+        var user = new User { Id = 42, Username = "demo", PasswordHash = hash, Role = role };
+        var repository = new Repository { User = user };
+        var logger = new FakeLogger<AuthService>();
+        var databaseFailed = false;
+        var auth = new AuthService(
+            () => databaseFailed ? throw new InvalidOperationException(hash) : repository,
+            hasher, new AuthenticatedUserContext(), logger);
+
+        auth.Login(" demo ", password);
+        Assert.Throws<ValidationException>(() => auth.Login(" demo ", "Wrong-Password"));
+        Assert.Throws<ValidationException>(() => auth.Login(" unknown ", "Wrong-Password"));
+        user.IsActive = false;
+        Assert.Throws<ValidationException>(() => auth.Login("demo", password));
+        databaseFailed = true;
+        Assert.Throws<InvalidOperationException>(() => auth.Login("demo", password));
+
+        Assert.Collection(logger.Entries,
+            entry => Assert.Equal((LogLevel.Information, $"Login succeeded for user 42 (login demo, role {role})"), (entry.Level, entry.Message)),
+            entry => Assert.Equal((LogLevel.Warning, "Login denied: invalid credentials for login demo"), (entry.Level, entry.Message)),
+            entry => Assert.Equal((LogLevel.Warning, "Login denied: invalid credentials for login unknown"), (entry.Level, entry.Message)),
+            entry => Assert.Equal((LogLevel.Warning, "Login denied for blocked user 42"), (entry.Level, entry.Message)),
+            entry => Assert.Equal((LogLevel.Error, "Login database lookup failed (InvalidOperationException)"), (entry.Level, entry.Message)));
+        Assert.All(logger.Entries, entry =>
+        {
+            Assert.DoesNotContain(password, entry.Message);
+            Assert.DoesNotContain("Wrong-Password", entry.Message);
+            Assert.DoesNotContain(hash, entry.Message);
+            Assert.Null(entry.Exception);
+        });
+    }
+
+    [Fact]
+    public void InvalidLoginWarningKeepsUserInputOnOneLine()
+    {
+        var logger = new FakeLogger<AuthService>();
+        var auth = new AuthService(() => new Repository(), new Pbkdf2PasswordHasher(), new AuthenticatedUserContext(), logger);
+
+        Assert.Throws<ValidationException>(() => auth.Login("demo\r\nforged", "Wrong-Password"));
+
+        var entry = Assert.Single(logger.At(LogLevel.Warning));
+        Assert.Equal("Login denied: invalid credentials for login demo\uFFFD\uFFFDforged", entry.Message);
+        Assert.DoesNotContain("Wrong-Password", entry.Message);
+        Assert.Null(entry.Exception);
+    }
+
     private sealed class Repository : IUserRepository
     {
         public IReadOnlyList<User> GetAll() => User is null ? Array.Empty<User>() : new[] { User };
         public IUserManagementTransaction BeginManagement() => throw new NotSupportedException();
         public User? User { get; set; }
-        public User? GetByUsername(string username) => User?.Username == username ? User : null;
+        public int LookupCount { get; private set; }
+        public User? GetByUsername(string username)
+        {
+            LookupCount++;
+            return User?.Username == username ? User : null;
+        }
     }
 
     [Theory]
@@ -26,15 +164,18 @@ public sealed class AuthServiceTests
     public void BlankCredentialsAreRejectedBeforeCreatingRepository(string? username, string? password)
     {
         var context = new AuthenticatedUserContext();
+        var logger = new FakeLogger<AuthService>();
         var auth = new AuthService(
             () => throw new InvalidOperationException("The repository factory must not be called."),
             new Pbkdf2PasswordHasher(),
-            context);
+            context, logger);
 
         var error = Assert.Throws<ValidationException>(() => auth.Login(username, password));
 
         Assert.Equal(AuthService.InvalidCredentialsMessage, error.Message);
         Assert.False(context.IsAuthenticated);
+        var login = string.IsNullOrWhiteSpace(username) ? "<missing>" : username.Trim();
+        Assert.Equal($"Login denied: invalid credentials for login {login}", Assert.Single(logger.At(LogLevel.Warning)).Message);
     }
 
     [Fact]
