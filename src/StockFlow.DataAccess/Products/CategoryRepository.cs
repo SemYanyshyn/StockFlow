@@ -15,8 +15,7 @@ public sealed class CategoryRepository : ICategoryRepository
 
     public IReadOnlyList<Category> GetAll()
     {
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = new NpgsqlCommand("SELECT id, name FROM categories ORDER BY name", connection);
         using var reader = command.ExecuteReader();
 
@@ -33,8 +32,7 @@ public sealed class CategoryRepository : ICategoryRepository
     {
         ArgumentNullException.ThrowIfNull(category);
 
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = new NpgsqlCommand("INSERT INTO categories (name) VALUES (@name) RETURNING id", connection);
         command.Parameters.AddWithValue("name", category.Name);
 
@@ -52,8 +50,7 @@ public sealed class CategoryRepository : ICategoryRepository
     {
         ArgumentNullException.ThrowIfNull(category);
 
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = new NpgsqlCommand("UPDATE categories SET name = @name WHERE id = @id", connection);
         command.Parameters.AddWithValue("name", category.Name);
         command.Parameters.AddWithValue("id", category.Id);
@@ -70,8 +67,7 @@ public sealed class CategoryRepository : ICategoryRepository
 
     public int CountProducts(int categoryId)
     {
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = new NpgsqlCommand("SELECT COUNT(*) FROM products WHERE category_id = @id", connection);
         command.Parameters.AddWithValue("id", categoryId);
         return Convert.ToInt32(command.ExecuteScalar());
@@ -79,8 +75,7 @@ public sealed class CategoryRepository : ICategoryRepository
 
     public bool Delete(int categoryId)
     {
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = new NpgsqlCommand("DELETE FROM categories WHERE id = @id", connection);
         command.Parameters.AddWithValue("id", categoryId);
 
@@ -88,7 +83,7 @@ public sealed class CategoryRepository : ICategoryRepository
         {
             return command.ExecuteNonQuery() == 1;
         }
-        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.ForeignKeyViolation or "23001")
         {
             throw new RecordInUseException();
         }

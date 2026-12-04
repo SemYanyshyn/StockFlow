@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.Domain;
@@ -11,6 +12,7 @@ public sealed partial class CategoriesViewModel : ViewModelBase
 {
     private readonly CategoryService _categoryService;
     private readonly IConfirmationService _confirmation;
+    private readonly ILogger<CategoriesViewModel> _logger;
     private IReadOnlyList<Category> _allCategories = Array.Empty<Category>();
 
     [ObservableProperty]
@@ -32,13 +34,19 @@ public sealed partial class CategoriesViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(IsEditing), nameof(FormLabel), nameof(SaveButtonText))]
     private Category? _editingCategory;
 
-    public CategoriesViewModel(CategoryService categoryService, ICurrentUserContext currentUser, IConfirmationService confirmation)
+    public CategoriesViewModel(
+        CategoryService categoryService,
+        ICurrentUserContext currentUser,
+        IConfirmationService confirmation,
+        ILogger<CategoriesViewModel> logger)
     {
         ArgumentNullException.ThrowIfNull(categoryService);
         ArgumentNullException.ThrowIfNull(currentUser);
         ArgumentNullException.ThrowIfNull(confirmation);
+        ArgumentNullException.ThrowIfNull(logger);
         _categoryService = categoryService;
         _confirmation = confirmation;
+        _logger = logger;
         CanManage = currentUser.IsAdmin;
     }
 
@@ -56,15 +64,14 @@ public sealed partial class CategoriesViewModel : ViewModelBase
     private async Task LoadAsync()
     {
         ErrorMessage = null;
-        try
-        {
-            _allCategories = await Task.Run(() => _categoryService.GetAll());
-        }
-        catch (Exception error)
-        {
-            _allCategories = Array.Empty<Category>();
-            ErrorMessage = DataErrorText.From(error);
-        }
+        await ExecuteSafelyAsync(
+            async () => _allCategories = await Task.Run(() => _categoryService.GetAll()),
+            error =>
+            {
+                _logger.LogError(error, "Не вдалося завантажити категорії");
+                _allCategories = Array.Empty<Category>();
+                ErrorMessage = DataErrorText.From(error);
+            });
 
         ApplyFilter();
     }
@@ -79,7 +86,7 @@ public sealed partial class CategoriesViewModel : ViewModelBase
     private async Task SaveAsync()
     {
         ErrorMessage = null;
-        try
+        var saved = await ExecuteSafelyAsync(async () =>
         {
             var name = NewCategoryName;
             var editing = EditingCategory;
@@ -93,15 +100,27 @@ public sealed partial class CategoriesViewModel : ViewModelBase
             }
 
             CloseForm();
-        }
-        catch (ValidationException error)
+        }, error =>
         {
-            ErrorMessage = error.Message;
-            return;
-        }
-        catch (Exception error)
-        {
+            if (error is ValidationException validationError)
+            {
+                ErrorMessage = validationError.Message;
+                return;
+            }
+
+            if (EditingCategory is { } editedCategory)
+            {
+                _logger.LogError(error, "Не вдалося змінити категорію {CategoryId}", editedCategory.Id);
+            }
+            else
+            {
+                _logger.LogError(error, "Не вдалося додати категорію");
+            }
+
             ErrorMessage = DataErrorText.From(error);
+        });
+        if (!saved)
+        {
             return;
         }
 
@@ -144,18 +163,21 @@ public sealed partial class CategoriesViewModel : ViewModelBase
             return;
         }
 
-        try
+        var deleted = await ExecuteSafelyAsync(
+            () => Task.Run(() => _categoryService.Delete(category.Id)),
+            error =>
         {
-            await Task.Run(() => _categoryService.Delete(category.Id));
-        }
-        catch (ValidationException error)
-        {
-            ErrorMessage = error.Message;
-            return;
-        }
-        catch (Exception error)
-        {
+            if (error is ValidationException validationError)
+            {
+                ErrorMessage = validationError.Message;
+                return;
+            }
+
+            _logger.LogError(error, "Не вдалося видалити категорію {CategoryId}", category.Id);
             ErrorMessage = DataErrorText.From(error);
+        });
+        if (!deleted)
+        {
             return;
         }
 

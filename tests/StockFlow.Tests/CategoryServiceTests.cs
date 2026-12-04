@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.DataAccess.Products;
@@ -77,17 +79,23 @@ public sealed class CategoryServiceTests
             repository.Categories.Add(new Category { Id = repository.Categories.Count + 1, Name = name });
         }
 
-        return (new CategoryService(repository, new TemporaryUserContext(role)), repository);
+        return (new CategoryService(repository, new TemporaryUserContext(role), NullLogger<CategoryService>.Instance), repository);
     }
 
     [Fact]
     public void NullRepositoryIsRejected() =>
         Assert.Throws<ArgumentNullException>(() =>
-            new CategoryService(null!, new TemporaryUserContext(UserRole.Admin)));
+            new CategoryService(null!, new TemporaryUserContext(UserRole.Admin), NullLogger<CategoryService>.Instance));
 
     [Fact]
     public void NullUserContextIsRejected() =>
-        Assert.Throws<ArgumentNullException>(() => new CategoryService(new FakeCategoryRepository(), null!));
+        Assert.Throws<ArgumentNullException>(() =>
+            new CategoryService(new FakeCategoryRepository(), null!, NullLogger<CategoryService>.Instance));
+
+    [Fact]
+    public void NullLoggerIsRejected() =>
+        Assert.Throws<ArgumentNullException>(() =>
+            new CategoryService(new FakeCategoryRepository(), new TemporaryUserContext(UserRole.Admin), null!));
 
     [Fact]
     public void EmployeeCannotAddCategory()
@@ -335,4 +343,151 @@ public sealed class CategoryServiceTests
     [Fact]
     public void NullCategoriesAreRejectedBySearch() =>
         Assert.Throws<ArgumentNullException>(() => CategoryService.Filter(null!, null));
+
+    private sealed class HashedAdminContext : ICurrentUserContext
+    {
+        public User CurrentUser { get; } = new()
+        {
+            Id = 1,
+            Username = "admin",
+            FullName = "Адміністратор",
+            Role = UserRole.Admin,
+            PasswordHash = SecretMarker
+        };
+    }
+
+    private const string SecretMarker = "PBKDF2$secret-marker";
+
+    private static (CategoryService Service, FakeCategoryRepository Repository, FakeLogger<CategoryService> Logger) CreateLogged(
+        UserRole role, params string[] existing)
+    {
+        var repository = new FakeCategoryRepository();
+        foreach (var name in existing)
+        {
+            repository.Categories.Add(new Category { Id = repository.Categories.Count + 1, Name = name });
+        }
+
+        var logger = new FakeLogger<CategoryService>();
+        ICurrentUserContext user = role == UserRole.Admin ? new HashedAdminContext() : new TemporaryUserContext(role);
+        return (new CategoryService(repository, user, logger), repository, logger);
+    }
+
+    [Fact]
+    public void AddWritesInformationWithIdNameAndUser()
+    {
+        var (service, _, logger) = CreateLogged(UserRole.Admin, "Напої");
+        service.Add("Бакалія");
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Information, entry.Level);
+        Assert.Contains("2", entry.Message);
+        Assert.Contains("Бакалія", entry.Message);
+        Assert.Contains("admin", entry.Message);
+    }
+
+    [Fact]
+    public void UpdateWritesInformationWithNewName()
+    {
+        var (service, _, logger) = CreateLogged(UserRole.Admin, "Напої");
+        service.Update(1, "Соки");
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Information, entry.Level);
+        Assert.Contains("Соки", entry.Message);
+    }
+
+    [Fact]
+    public void DeleteWritesInformationWithIdAndName()
+    {
+        var (service, _, logger) = CreateLogged(UserRole.Admin, "Напої", "Бакалія");
+        service.Delete(2);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Information, entry.Level);
+        Assert.Contains("2", entry.Message);
+        Assert.Contains("Бакалія", entry.Message);
+        Assert.Contains("admin", entry.Message);
+    }
+
+    [Fact]
+    public void DuplicateNameWritesWarning()
+    {
+        var (service, _, logger) = CreateLogged(UserRole.Admin, "Напої");
+        Assert.Throws<ValidationException>(() => service.Add(" напої "));
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("напої", entry.Message);
+    }
+
+    [Fact]
+    public void DuplicateFoundByDatabaseWritesWarning()
+    {
+        var (service, repository, logger) = CreateLogged(UserRole.Admin);
+        repository.ThrowDuplicateOnAdd = true;
+        Assert.Throws<ValidationException>(() => service.Add("Напої"));
+        Assert.Equal(LogLevel.Warning, Assert.Single(logger.Entries).Level);
+    }
+
+    [Fact]
+    public void DeletingCategoryWithProductsWritesWarning()
+    {
+        var (service, repository, logger) = CreateLogged(UserRole.Admin, "Напої");
+        repository.ProductCounts[1] = 3;
+        Assert.Throws<ValidationException>(() => service.Delete(1));
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("3", entry.Message);
+    }
+
+    [Fact]
+    public void ForeignKeyViolationOnDeleteWritesWarning()
+    {
+        var (service, repository, logger) = CreateLogged(UserRole.Admin, "Напої");
+        repository.ThrowInUseOnDelete = true;
+        Assert.Throws<ValidationException>(() => service.Delete(1));
+        Assert.Equal(LogLevel.Warning, Assert.Single(logger.Entries).Level);
+    }
+
+    [Fact]
+    public void MissingCategoryWritesWarning()
+    {
+        var (service, _, logger) = CreateLogged(UserRole.Admin);
+        Assert.Throws<ValidationException>(() => service.Update(99, "Напої"));
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("99", entry.Message);
+    }
+
+    [Fact]
+    public void EmployeeRefusalWritesWarningWithLoginAndRole()
+    {
+        var (service, _, logger) = CreateLogged(UserRole.Employee, "Напої");
+        Assert.Throws<ValidationException>(() => service.Delete(1));
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("employee", entry.Message);
+        Assert.Contains("Employee", entry.Message);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void ValidationErrorWritesNothing(string name)
+    {
+        var (service, _, logger) = CreateLogged(UserRole.Admin);
+        Assert.Throws<ValidationException>(() => service.Add(name));
+        Assert.Throws<ValidationException>(() => service.Add(new string('я', Category.MaxNameLength + 1)));
+        Assert.Empty(logger.Entries);
+    }
+
+    [Fact]
+    public void LogEntriesNeverContainPasswordHash()
+    {
+        var (service, repository, logger) = CreateLogged(UserRole.Admin, "Напої");
+        service.Add("Бакалія");
+        service.Update(2, "Крупи");
+        Assert.Throws<ValidationException>(() => service.Add("Напої"));
+        repository.ProductCounts[1] = 1;
+        Assert.Throws<ValidationException>(() => service.Delete(1));
+        service.Delete(2);
+        Assert.NotEmpty(logger.Entries);
+        Assert.All(logger.Entries, entry => Assert.DoesNotContain(SecretMarker, entry.Message));
+    }
 }

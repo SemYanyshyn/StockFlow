@@ -21,8 +21,7 @@ public sealed class StockMovementReadRepository(DbConnectionFactory connections)
 
     public StockMovementList Search(StockMovementFilter filter)
     {
-        using var connection = connections.CreateConnection();
-        connection.Open();
+        using var connection = connections.OpenConnection();
         // The empty-state check and the rows describe the same database snapshot.
         using var transaction = connection.BeginTransaction(IsolationLevel.RepeatableRead);
         using var command = new NpgsqlCommand(Projection + " WHERE TRUE", connection, transaction);
@@ -70,8 +69,7 @@ public sealed class StockMovementReadRepository(DbConnectionFactory connections)
 
     public StockMovementDetails? GetById(int id)
     {
-        using var connection = connections.CreateConnection();
-        connection.Open();
+        using var connection = connections.OpenConnection();
         using var command = new NpgsqlCommand(Projection + " WHERE m.id = @id", connection);
         command.Parameters.AddWithValue("id", id);
         using var reader = command.ExecuteReader();

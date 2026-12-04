@@ -15,8 +15,7 @@ public sealed class ProductRepository : IProductRepository
 
     public IReadOnlyList<Product> GetAll()
     {
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = new NpgsqlCommand(
             "SELECT id, name, unit, category_id FROM products ORDER BY name", connection);
         using var reader = command.ExecuteReader();
@@ -40,8 +39,7 @@ public sealed class ProductRepository : IProductRepository
     {
         ArgumentNullException.ThrowIfNull(product);
 
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = new NpgsqlCommand(
             "INSERT INTO products (name, unit, category_id) VALUES (@name, @unit, @category_id) RETURNING id",
             connection);
@@ -54,8 +52,7 @@ public sealed class ProductRepository : IProductRepository
 
     public Product? GetById(int productId)
     {
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = new NpgsqlCommand(
             "SELECT id, name, unit, category_id FROM products WHERE id = @id", connection);
         command.Parameters.AddWithValue("id", productId);
@@ -79,8 +76,7 @@ public sealed class ProductRepository : IProductRepository
     {
         ArgumentNullException.ThrowIfNull(product);
 
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = new NpgsqlCommand(
             "UPDATE products SET name = @name, unit = @unit, category_id = @category_id WHERE id = @id", connection);
         command.Parameters.AddWithValue("name", product.Name);
@@ -93,8 +89,7 @@ public sealed class ProductRepository : IProductRepository
 
     public bool HasRelatedRecords(int productId)
     {
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = new NpgsqlCommand(
             "SELECT EXISTS (SELECT 1 FROM stock WHERE product_id = @id) " +
             "OR EXISTS (SELECT 1 FROM stock_movements WHERE product_id = @id)", connection);
@@ -104,8 +99,7 @@ public sealed class ProductRepository : IProductRepository
 
     public bool Delete(int productId)
     {
-        using var connection = _connectionFactory.CreateConnection();
-        connection.Open();
+        using var connection = _connectionFactory.OpenConnection();
         using var command = new NpgsqlCommand("DELETE FROM products WHERE id = @id", connection);
         command.Parameters.AddWithValue("id", productId);
 
@@ -113,7 +107,7 @@ public sealed class ProductRepository : IProductRepository
         {
             return command.ExecuteNonQuery() == 1;
         }
-        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.ForeignKeyViolation or "23001")
         {
             throw new RecordInUseException();
         }

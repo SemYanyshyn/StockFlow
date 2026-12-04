@@ -9,7 +9,7 @@ namespace StockFlow.Domain
         public int Quantity { get; set; }
         public int MinThreshold { get; set; }
 
-        public bool IsLowStock() => Quantity < MinThreshold;
+        public bool IsLowStock() => MinThreshold > 0 && Quantity < MinThreshold;
 
         public bool Validate() =>
             ProductId > 0 &&
