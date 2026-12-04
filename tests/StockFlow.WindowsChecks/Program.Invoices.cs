@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Users;
@@ -12,6 +14,12 @@ using StockFlow.UI.Views;
 
 internal static partial class Program
 {
+    private sealed class UnavailableInvoiceSave : IStockMovementEditorService
+    {
+        public StockMovementEditorData Load() => throw new NotSupportedException();
+        public StockMovementRegistrationResult Save(StockMovement request) => throw new IOException("Simulated database outage.");
+    }
+
     private static async Task CheckInvoices(ServiceProvider admin, ServiceProvider employee)
     {
         var adminList = admin.GetRequiredService<StockMovementsViewModel>();
@@ -55,6 +63,29 @@ internal static partial class Program
             int Quantity() => stocks.GetAll(warehouse.Id).Single(s => s.ProductId == product.Id).Quantity;
             var before = Quantity();
             var day = new DateTime(2026, 11, 13);
+
+            var closeRequested = false;
+            var unavailable = new StockMovementEditorViewModel(
+                new(receiptNumber, editor.ResponsibleName, editor.Products, editor.Warehouses, editor.Suppliers),
+                new UnavailableInvoiceSave(), () => { }, () => { closeRequested = true; return Task.CompletedTask; },
+                NullLogger<StockMovementEditorViewModel>.Instance)
+            {
+                Date = day,
+                SelectedProduct = product,
+                SelectedWarehouse = warehouse,
+                SelectedSupplier = editor.Suppliers[0],
+                QuantityText = "2",
+                Note = "Зберегти після відновлення"
+            };
+            var unavailableView = new StockMovementEditorView { DataContext = unavailable };
+            await unavailable.SaveCommand.ExecuteAsync(null);
+            await Render(unavailableView, "invoices-unavailable-database", 950, 820);
+            Check(((TextBlock)unavailableView.FindName("SaveErrorText")).Text == "Не вдалося зберегти накладну. Спробуйте ще раз." &&
+                !closeRequested && unavailable.CanEdit && unavailable.QuantityText == "2" &&
+                unavailable.Note == "Зберегти після відновлення" && unavailable.SelectedSupplier is not null &&
+                Quantity() == before,
+                "invoice save connection failure shows the error without closing the form or losing input");
+
             editor.Date = day;
             editor.SelectedProduct = product;
             editor.SelectedWarehouse = warehouse;

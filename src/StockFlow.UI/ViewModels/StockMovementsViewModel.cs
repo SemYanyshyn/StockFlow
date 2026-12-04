@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
@@ -13,6 +14,8 @@ public sealed partial class StockMovementsViewModel : ViewModelBase
     private readonly StockMovementQueryService _query;
     private readonly WarehouseService _warehouses;
     private readonly IStockMovementEditorService _editorService;
+    private readonly ILogger<StockMovementsViewModel> _logger;
+    private readonly ILogger<StockMovementEditorViewModel> _editorLogger;
     private bool _warehousesLoaded;
     private bool _reloadPending;
     private bool _suppressApply;
@@ -20,11 +23,14 @@ public sealed partial class StockMovementsViewModel : ViewModelBase
     private CancellationTokenSource? _searchDelay;
 
     public StockMovementsViewModel(StockMovementQueryService query, WarehouseService warehouses,
-        ICurrentUserContext user, IStockMovementEditorService editorService)
+        ICurrentUserContext user, IStockMovementEditorService editorService,
+        ILogger<StockMovementsViewModel> logger, ILogger<StockMovementEditorViewModel> editorLogger)
     {
         _query = query;
         _warehouses = warehouses;
         _editorService = editorService;
+        _logger = logger;
+        _editorLogger = editorLogger;
         IsEmployee = user.Role == UserRole.Employee;
         ClearFiltersCommand = new AsyncRelayCommand(ClearAsync, () => !IsBusy);
         ViewCommand = new AsyncRelayCommand<StockMovementRow>(ViewAsync, row => !IsBusy && row is not null);
@@ -96,10 +102,14 @@ public sealed partial class StockMovementsViewModel : ViewModelBase
         try
         {
             var data = await Task.Run(_editorService.Load);
-            Editor = new(data, _editorService, () => Editor = null, RefreshAfterSaveAsync);
+            Editor = new(data, _editorService, () => Editor = null, RefreshAfterSaveAsync, _editorLogger);
         }
         catch (ValidationException error) { editorError = error.Message; }
-        catch (Exception) { editorError = "Не вдалося відкрити форму накладної. Перевірте з’єднання і спробуйте ще раз."; }
+        catch (Exception error)
+        {
+            StockMovementDiagnostics.LogFailure(_logger, LogLevel.Error, "відкриття форми", error);
+            editorError = "Не вдалося відкрити форму накладної. Перевірте з’єднання і спробуйте ще раз.";
+        }
         finally { IsBusy = false; }
         if (_reloadPending) await LoadAsync();
         ListError ??= editorError;
@@ -157,9 +167,9 @@ public sealed partial class StockMovementsViewModel : ViewModelBase
                 ? "За обраними фільтрами накладних не знайдено." : "Накладних ще немає.";
         }
         catch (ValidationException error) { ListError = error.Message; }
-        catch (Exception)
+        catch (Exception error)
         {
-            Movements = Array.Empty<StockMovementRow>();
+            StockMovementDiagnostics.LogFailure(_logger, LogLevel.Error, "завантаження списку", error);
             ListError = "Не вдалося завантажити накладні. Перевірте з’єднання з базою даних і спробуйте ще раз.";
         }
     }
@@ -175,7 +185,11 @@ public sealed partial class StockMovementsViewModel : ViewModelBase
                 .Concat(warehouses.Select(w => new MovementWarehouseOption(w.Id, w.Name))).ToArray();
             _warehousesLoaded = true;
         }
-        catch (Exception) { FilterError = "Не вдалося завантажити перелік складів. Натисніть «Очистити», щоб повторити."; }
+        catch (Exception error)
+        {
+            StockMovementDiagnostics.LogFailure(_logger, LogLevel.Error, "завантаження фільтра складів", error);
+            FilterError = "Не вдалося завантажити перелік складів. Натисніть «Очистити», щоб повторити.";
+        }
     }
 
     private void ApplyNow()
@@ -228,9 +242,18 @@ public sealed partial class StockMovementsViewModel : ViewModelBase
         string? detailError = null;
         await ExecuteSafelyAsync(
             async () => Details = new(await Task.Run(() => _query.GetById(row.Id))),
-            error => detailError = error is ValidationException validationError
-                ? validationError.Message
-                : "Не вдалося завантажити деталі накладної. Спробуйте ще раз.",
+            error =>
+            {
+                if (error is ValidationException validationError)
+                {
+                    detailError = validationError.Message;
+                }
+                else
+                {
+                    StockMovementDiagnostics.LogFailure(_logger, LogLevel.Error, "завантаження деталей", error);
+                    detailError = "Не вдалося завантажити деталі накладної. Спробуйте ще раз.";
+                }
+            },
             onStarting: () =>
             {
                 IsBusy = true;

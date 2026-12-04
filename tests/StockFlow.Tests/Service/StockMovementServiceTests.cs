@@ -1,4 +1,5 @@
 using System.Data;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Users;
@@ -15,6 +16,75 @@ namespace StockFlow.Tests.Service;
 public sealed class StockMovementServiceTests
 {
     private const string SensitiveMarker = "test-only-provider-sensitive-detail";
+
+    [Fact]
+    public void SuccessLogsCommittedInvoiceWithTrustedUserAndNoNote()
+    {
+        var fixture = new Fixture();
+        var request = Request();
+        request.UserId = 999;
+        request.Note = SensitiveMarker;
+
+        Assert.True(fixture.Service.Register(request).IsSuccess);
+        Assert.Equal(1, fixture.Transaction.CommitCount);
+        var entry = Assert.Single(fixture.Logger.Entries);
+        Assert.Equal(LogLevel.Information, entry.Level);
+        Assert.Contains(request.Number, entry.Message);
+        Assert.Contains("користувач 7", entry.Message);
+        Assert.DoesNotContain(SensitiveMarker, entry.Message);
+    }
+
+    [Fact]
+    public void InsufficientStockLogsOneWarningWithoutSuccess()
+    {
+        var fixture = new Fixture();
+
+        Assert.False(fixture.Service.Register(Request(MovementType.WriteOff, 11)).IsSuccess);
+        var entry = Assert.Single(fixture.Logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Contains("недостатньо товару", entry.Message);
+    }
+
+    [Fact]
+    public void UnexpectedRepositoryErrorLogsSafeStackAndKeepsUserMessage()
+    {
+        var fixture = new Fixture();
+        fixture.Stocks.SaveError = new InvalidOperationException(SensitiveMarker, new IOException(SensitiveMarker));
+
+        Assert.Equal("Не вдалося зберегти рух товару", fixture.Service.Register(Request()).Error);
+        var entry = Assert.Single(fixture.Logger.Entries);
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Contains(nameof(InvalidOperationException), entry.Message);
+        Assert.Contains(nameof(IStockRepository.Save), entry.Message);
+        Assert.DoesNotContain(SensitiveMarker, entry.Message);
+        Assert.Null(entry.Exception);
+    }
+
+    [Fact]
+    public void CleanupFailuresAreWarningsAndDoNotReplaceTheOriginalResult()
+    {
+        var fixture = new Fixture();
+        fixture.Transaction.RollbackError = new IOException(SensitiveMarker);
+        fixture.Transaction.DisposeError = new IOException(SensitiveMarker);
+
+        Assert.Equal("Недостатньо товару на складі", fixture.Service.Register(Request(MovementType.WriteOff, 11)).Error);
+        var warnings = fixture.Logger.At(LogLevel.Warning).ToArray();
+        Assert.Equal(3, warnings.Length);
+        Assert.Contains(warnings, entry => entry.Message.Contains("Rollback", StringComparison.Ordinal));
+        Assert.Contains(warnings, entry => entry.Message.Contains("Dispose", StringComparison.Ordinal));
+        Assert.All(warnings, entry => Assert.DoesNotContain(SensitiveMarker, entry.Message));
+        Assert.Empty(fixture.Logger.At(LogLevel.Error));
+    }
+
+    [Fact]
+    public void AlreadyLoggedOpenFailureIsNotLoggedAgain()
+    {
+        var fixture = new Fixture();
+        fixture.Transactions.BeginError = new DatabaseOpenException();
+
+        Assert.Equal("Не вдалося з'єднатися з базою даних. Перевірте підключення", fixture.Service.Register(Request()).Error);
+        Assert.Empty(fixture.Logger.Entries);
+    }
 
     [Theory]
     [InlineData(MovementType.Receipt, 5, 15)]
@@ -374,6 +444,7 @@ public sealed class StockMovementServiceTests
 
     private sealed class Fixture
     {
+        public FakeLogger<StockMovementService> Logger { get; } = new();
         public FakeState State { get; } = new();
         public FakeStockTransaction Transaction { get; }
         public FakeTransactionFactory Transactions { get; }
@@ -387,7 +458,7 @@ public sealed class StockMovementServiceTests
             Transactions = new FakeTransactionFactory(Transaction);
             Stocks = new FakeStockRepository(State, Transaction);
             Movements = new FakeMovementRepository(Transaction);
-            Service = new StockMovementService(new FakeCurrentUserContext(role), Stocks, Movements, Transactions);
+            Service = new StockMovementService(new FakeCurrentUserContext(role), Stocks, Movements, Transactions, Logger);
         }
     }
 
@@ -434,6 +505,7 @@ public sealed class StockMovementServiceTests
         public int DisposeCount { get; private set; }
         public Exception? CommitError { get; set; }
         public Exception? RollbackError { get; set; }
+        public Exception? DisposeError { get; set; }
         public Stock? PendingStock { get; set; }
         public List<StockMovement> PendingMovements { get; } = [];
 
@@ -466,6 +538,7 @@ public sealed class StockMovementServiceTests
             PendingMovements.Clear();
             IsActive = false;
             DatabaseTransaction.Dispose();
+            if (DisposeError is not null) throw DisposeError;
         }
     }
 
