@@ -31,5 +31,28 @@ namespace StockFlow.UI.ViewModels
 
             return error.InnerException is not null && IsDatabaseUnavailable(error.InnerException);
         }
+
+        protected async Task<bool> ExecuteSafelyAsync(
+            Func<Task> operation,
+            Action<Exception> handleError,
+            Action? onStarting = null,
+            Action? onFinally = null)
+        {
+            onStarting?.Invoke();
+            try
+            {
+                await operation();
+                return true;
+            }
+            catch (Exception error)
+            {
+                handleError(error);
+                return false;
+            }
+            finally
+            {
+                onFinally?.Invoke();
+            }
+        }
     }
 }
