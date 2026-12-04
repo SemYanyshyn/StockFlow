@@ -156,7 +156,7 @@ public class StockBalancesViewModel : ViewModelBase
                 SetRows(data.Item2);
             }, "Не вдалося завантажити залишки.");
 
-            if (ErrorMessage is not null)
+            if (!string.IsNullOrEmpty(ErrorMessage))
             {
                 _allRows.Clear();
                 FilteredRows.Clear();
