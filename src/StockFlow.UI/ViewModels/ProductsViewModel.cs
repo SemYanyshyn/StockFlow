@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
+using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.Domain;
@@ -98,7 +99,7 @@ public sealed partial class ProductsViewModel : ViewModelBase
             RefreshCategories(categories);
         }, error =>
         {
-            _logger.LogError(error, "Не вдалося завантажити товари й категорії");
+            ErrorDiagnostics.LogFailure(_logger, LogLevel.Error, "завантаження товарів і категорій", error);
             _allProducts = Array.Empty<Product>();
             ErrorMessage = DataErrorText.From(error);
         });
@@ -136,11 +137,11 @@ public sealed partial class ProductsViewModel : ViewModelBase
 
             if (EditingProductId is { } productId)
             {
-                _logger.LogError(error, "Не вдалося змінити товар {ProductId}", productId);
+                ErrorDiagnostics.LogFailure(_logger, LogLevel.Error, "зміна товару", error, productId);
             }
             else
             {
-                _logger.LogError(error, "Не вдалося додати товар");
+                ErrorDiagnostics.LogFailure(_logger, LogLevel.Error, "додавання товару", error);
             }
 
             FormErrorMessage = DataErrorText.From(error);
@@ -215,7 +216,7 @@ public sealed partial class ProductsViewModel : ViewModelBase
                 return;
             }
 
-            _logger.LogError(error, "Не вдалося видалити товар {ProductId}", row.Id);
+            ErrorDiagnostics.LogFailure(_logger, LogLevel.Error, "видалення товару", error, row.Id);
             FormErrorMessage = DataErrorText.From(error);
         });
         if (!deleted)

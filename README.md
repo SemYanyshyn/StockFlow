@@ -236,7 +236,9 @@ dotnet run --project src/StockFlow.UI/StockFlow.UI.csproj -c Release --no-build
 Застосунок пише журнал у файл через [Serilog](https://serilog.net/). `StockFlow.BusinessLogic` і `StockFlow.DataAccess` знають лише абстракцію `ILogger<T>` і не залежать від того, куди пишеться журнал; файловий запис налаштовується тільки в `StockFlow.UI`.
 
 - **Де лежать файли:** `%LOCALAPPDATA%\StockFlow\logs\stockflow-YYYYMMDD.log`. Новий файл щодня, зберігаються 14 останніх. Каталог можна змінити через `Logging:Directory` в `appsettings.json` або змінну `STOCKFLOW_Logging__Directory` (змінна має пріоритет). Якщо вказаний каталог створити не вдалося, використовується типовий.
-- **Формат рядка:** час, рівень, категорія (ім'я класу), повідомлення, виняток зі стеком.
+- **Формат рядка:** час, рівень, категорія (ім'я класу), повідомлення.
+- **Неочікувана помилка, оброблена на екрані чи в сервісі:** назва операції, Id запису (якщо є), тип винятку, код SQLSTATE для помилок PostgreSQL і стек викликів. Текст повідомлення винятку й вкладені винятки не пишуться, бо в них можуть бути внутрішні дані. Якщо не вдалося відкрити підключення до БД, запис із хостом, портом і назвою БД робить лише `DbConnectionFactory`, тож екран його не дублює.
+- **Виняток, що дійшов до глобального обробника:** пишеться повністю, з текстом і стеком, бо це остання можливість дізнатися причину збою.
 - **Що пишеться завжди:** запуск (версія, каталог журналів) і завершення застосунку; помилка конфігурації під час запуску; кожен неочікуваний виняток, що дійшов до глобальних обробників (`DispatcherUnhandledException`, `AppDomain.UnhandledException`, `TaskScheduler.UnobservedTaskException`). Користувач бачить те саме повідомлення, що й раніше: журнал — додатковий канал для розробника.
 
 | Рівень | Коли | Приклад |
@@ -259,6 +261,16 @@ public sealed class CategoryService(ICategoryRepository repository, ILogger<Cate
         repository.Delete(id);
         logger.LogInformation("Категорію {CategoryId} видалено", id);
     }
+}
+```
+
+Неочікуваний виняток записуйте через `ErrorDiagnostics.LogFailure`, а не `logger.LogError(error, …)`: так у журналі буде стек без тексту повідомлення. `RunSafeAsync` у `ViewModelBase` уже робить це сам.
+
+```csharp
+catch (Exception error)
+{
+    ErrorDiagnostics.LogFailure(_logger, LogLevel.Error, "видалення товару", error, productId);
+    ErrorMessage = DataErrorText.From(error);
 }
 ```
 

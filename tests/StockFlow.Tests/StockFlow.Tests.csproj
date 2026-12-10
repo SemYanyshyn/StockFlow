@@ -39,5 +39,10 @@
     <Compile Include="../../src/StockFlow.UI/ViewModels/UnitOfMeasureText.cs" Link="UI/UnitOfMeasureText.cs" />
     <Compile Include="../../src/StockFlow.UI/ViewModels/StockBalancesViewModel.cs" Link="UI/StockBalancesViewModel.cs" />
     <Compile Include="../../src/StockFlow.UI/ViewModels/ReportsViewModel.cs" Link="UI/ReportsViewModel.cs" />
+    <Compile Include="../../src/StockFlow.UI/ViewModels/ProductsViewModel.cs" Link="UI/ProductsViewModel.cs" />
+    <Compile Include="../../src/StockFlow.UI/ViewModels/ProductRow.cs" Link="UI/ProductRow.cs" />
+    <Compile Include="../../src/StockFlow.UI/ViewModels/CategoryFilterItem.cs" Link="UI/CategoryFilterItem.cs" />
+    <Compile Include="../../src/StockFlow.UI/ViewModels/UnitOption.cs" Link="UI/UnitOption.cs" />
+    <Compile Include="../../src/StockFlow.UI/ViewModels/DataErrorText.cs" Link="UI/DataErrorText.cs" />
   </ItemGroup>
 </Project>

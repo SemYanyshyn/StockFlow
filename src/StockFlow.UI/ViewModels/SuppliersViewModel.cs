@@ -241,11 +241,8 @@ public sealed class SuppliersViewModel : ViewModelBase
         return GetUserFacingErrorMessage(error, fallback);
     }
 
-    private void LogUnexpectedError(Exception error, string operation)
-    {
-        if (!DatabaseDiagnostics.IsLoggedOpenFailure(error))
-            _logger.LogError("Supplier screen {Operation} failed ({ErrorType})", operation, error.GetType().Name);
-    }
+    private void LogUnexpectedError(Exception error, string operation) =>
+        ErrorDiagnostics.LogFailure(_logger, LogLevel.Error, operation, error);
 
     private void ApplyFilter()
     {

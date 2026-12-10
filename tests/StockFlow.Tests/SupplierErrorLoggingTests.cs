@@ -75,7 +75,8 @@ public sealed class SupplierErrorLoggingTests
         await screen.LoadAsync();
 
         var entry = Assert.Single(logger.At(LogLevel.Error));
-        Assert.Contains("load failed (InvalidOperationException)", entry.Message);
+        Assert.Contains("Збій операції load (InvalidOperationException", entry.Message);
+        Assert.Contains("Стек:", entry.Message);
         Assert.DoesNotContain(sensitiveDetail, entry.Message);
         Assert.Null(entry.Exception);
         Assert.Equal("Не вдалося завантажити постачальників. Перевірте з'єднання з базою даних.", screen.ErrorMessage);
