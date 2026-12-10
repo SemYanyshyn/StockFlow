@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
+using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.Domain;
@@ -68,7 +69,7 @@ public sealed partial class CategoriesViewModel : ViewModelBase
             async () => _allCategories = await Task.Run(() => _categoryService.GetAll()),
             error =>
             {
-                _logger.LogError(error, "Не вдалося завантажити категорії");
+                ErrorDiagnostics.LogFailure(_logger, LogLevel.Error, "завантаження категорій", error);
                 _allCategories = Array.Empty<Category>();
                 ErrorMessage = DataErrorText.From(error);
             });
@@ -110,11 +111,11 @@ public sealed partial class CategoriesViewModel : ViewModelBase
 
             if (EditingCategory is { } editedCategory)
             {
-                _logger.LogError(error, "Не вдалося змінити категорію {CategoryId}", editedCategory.Id);
+                ErrorDiagnostics.LogFailure(_logger, LogLevel.Error, "зміна категорії", error, editedCategory.Id);
             }
             else
             {
-                _logger.LogError(error, "Не вдалося додати категорію");
+                ErrorDiagnostics.LogFailure(_logger, LogLevel.Error, "додавання категорії", error);
             }
 
             ErrorMessage = DataErrorText.From(error);
@@ -173,7 +174,7 @@ public sealed partial class CategoriesViewModel : ViewModelBase
                 return;
             }
 
-            _logger.LogError(error, "Не вдалося видалити категорію {CategoryId}", category.Id);
+            ErrorDiagnostics.LogFailure(_logger, LogLevel.Error, "видалення категорії", error, category.Id);
             ErrorMessage = DataErrorText.From(error);
         });
         if (!deleted)

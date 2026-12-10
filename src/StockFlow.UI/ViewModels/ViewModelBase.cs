@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
+using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Logging;
@@ -49,7 +50,10 @@ namespace StockFlow.UI.ViewModels
         {
         }
 
-        protected async Task RunSafeAsync(Func<Task> action, string userMessage)
+        protected async Task RunSafeAsync(
+            Func<Task> action,
+            string userMessage,
+            [CallerMemberName] string operation = "")
         {
             ArgumentNullException.ThrowIfNull(action);
             ArgumentException.ThrowIfNullOrWhiteSpace(userMessage);
@@ -70,9 +74,7 @@ namespace StockFlow.UI.ViewModels
             }
             catch (Exception error)
             {
-                Logger.LogError(
-                    "Unexpected ViewModel operation failure ({ExceptionType})",
-                    error.GetType().Name);
+                ErrorDiagnostics.LogFailure(Logger, LogLevel.Error, operation, error);
                 ErrorMessage = GetUserFacingErrorMessage(error, userMessage);
             }
             finally
