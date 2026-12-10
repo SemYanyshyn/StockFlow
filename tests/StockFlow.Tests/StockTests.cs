@@ -1,4 +1,6 @@
 using System.Data;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
@@ -145,13 +147,15 @@ public sealed class StockServiceTests
     [Fact]
     public void UpdateMinThreshold_Працівник_ВідмоваБезВикликівРепозиторію()
     {
-        var service = CreateService(out var stockRepo, out _, out _, UserRole.Employee);
+        var logger = new FakeLogger<StockService>();
+        var service = CreateService(out var stockRepo, out _, out _, UserRole.Employee, logger);
 
         var error = Assert.Throws<InvalidOperationException>(() =>
             service.UpdateMinThreshold(productId: 1, warehouseId: 2, minThreshold: 5));
 
         Assert.Equal("Змінювати мінімальну норму запасу може лише Адміністратор.", error.Message);
         Assert.Equal(0, stockRepo.Calls);
+        Assert.Single(logger.At(LogLevel.Warning));
     }
 
     [Fact]
@@ -208,6 +212,21 @@ public sealed class StockServiceTests
         Assert.Equal(3, row.MinThreshold);
         Assert.False(row.IsLow);
         Assert.Equal(1, stockRepo.UpdateMinThresholdCalls);
+    }
+
+    [Fact]
+    public void UpdateMinThreshold_LogsNewThreshold()
+    {
+        var logger = new FakeLogger<StockService>();
+        var service = CreateService(out _, out _, out _, logger: logger);
+
+        service.UpdateMinThreshold(productId: 1, warehouseId: 2, minThreshold: 7);
+
+        var entry = Assert.Single(logger.At(LogLevel.Information));
+        Assert.Contains("1", entry.Message);
+        Assert.Contains("2", entry.Message);
+        Assert.Contains("7", entry.Message);
+        Assert.Contains("admin", entry.Message);
     }
 
     [Fact]
@@ -321,11 +340,14 @@ public sealed class StockServiceTests
         out FakeStockRepository stockRepo,
         out FakeProductRepository productRepo,
         out FakeWarehouseRepository warehouseRepo,
-        UserRole role = UserRole.Admin)
+        UserRole role = UserRole.Admin,
+        ILogger<StockService>? logger = null)
     {
         stockRepo = new FakeStockRepository();
         productRepo = new FakeProductRepository();
         warehouseRepo = new FakeWarehouseRepository();
-        return new StockService(stockRepo, productRepo, warehouseRepo, new TemporaryUserContext(role));
+        return new StockService(
+            stockRepo, productRepo, warehouseRepo, new TemporaryUserContext(role),
+            logger ?? NullLogger<StockService>.Instance);
     }
 }

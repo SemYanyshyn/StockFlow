@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
@@ -20,8 +21,13 @@ public sealed class ReportsViewModelTests
         const string expectedMessage = "Дата початку не може бути пізнішою за кінцеву дату.";
         var logger = new FakeLogger<ReportsViewModel>();
         var viewModel = new ReportsViewModel(
-            new StockReportingQueryService(new EmptyStockReportingQueryRepository()),
-            new WarehouseService(new EmptyWarehouseRepository(), new AdminUserContext()),
+            new StockReportingQueryService(
+                new EmptyStockReportingQueryRepository(),
+                NullLogger<StockReportingQueryService>.Instance),
+            new WarehouseService(
+                new EmptyWarehouseRepository(),
+                new AdminUserContext(),
+                NullLogger<WarehouseService>.Instance),
             new NoOpReportFileDialog(),
             logger);
 

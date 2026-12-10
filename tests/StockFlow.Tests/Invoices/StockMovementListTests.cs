@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
@@ -411,7 +412,8 @@ public sealed class StockMovementListTests
         public StockMovementRegistrationResult SaveResult { get; init; } = StockMovementRegistrationResult.Success(1);
         public FakeLogger<StockMovementsViewModel> Logger { get; } = new();
         public FakeLogger<StockMovementEditorViewModel> EditorLogger { get; } = new();
-        public StockMovementsViewModel ViewModel() => new(new(this), new(this, this), this, this, Logger, EditorLogger);
+        public StockMovementsViewModel ViewModel() =>
+            new(new(this), new(this, this, NullLogger<WarehouseService>.Instance), this, this, Logger, EditorLogger);
         public StockMovementEditorData Load()
         {
             if (EditorGate is not null && !EditorGate.Wait(TimeSpan.FromSeconds(5)))
