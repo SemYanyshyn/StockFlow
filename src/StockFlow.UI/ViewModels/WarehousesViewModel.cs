@@ -152,7 +152,7 @@ public class WarehousesViewModel : ViewModelBase
                 ErrorMessage = string.Empty;
                 var warehouses = await Task.Run(_warehouseService.GetAll);
                 SetWarehouses(warehouses);
-            }, "Не вдалося завантажити список складів.");
+            }, "Не вдалося завантажити список складів. Перевірте з'єднання і спробуйте ще раз.");
         }
         finally
         {
@@ -278,7 +278,7 @@ public class WarehousesViewModel : ViewModelBase
 
             CancelForm();
             await RefreshWarehousesAsync();
-        }, "Не вдалося зберегти склад.");
+        }, "Не вдалося зберегти склад. Перевірте з'єднання і спробуйте ще раз.");
     }
 
     private async Task DeleteWarehouseAsync(Warehouse? warehouse)
@@ -298,6 +298,6 @@ public class WarehousesViewModel : ViewModelBase
             ErrorMessage = string.Empty;
             await Task.Run(() => _warehouseService.Delete(warehouse.Id));
             await RefreshWarehousesAsync();
-        }, "Не вдалося видалити склад.");
+        }, "Не вдалося видалити склад. Перевірте з'єднання і спробуйте ще раз.");
     }
 }

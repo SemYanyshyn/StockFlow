@@ -107,7 +107,7 @@ public sealed partial class StockMovementsViewModel : ViewModelBase
         catch (Exception error)
         {
             StockMovementDiagnostics.LogFailure(_logger, LogLevel.Error, "відкриття форми", error);
-            editorError = "Не вдалося відкрити форму накладної. Перевірте з’єднання і спробуйте ще раз.";
+            editorError = "Не вдалося відкрити форму накладної. Перевірте з'єднання і спробуйте ще раз.";
         }
         finally { IsBusy = false; }
         if (_reloadPending) await LoadAsync();
@@ -169,7 +169,7 @@ public sealed partial class StockMovementsViewModel : ViewModelBase
         catch (Exception error)
         {
             StockMovementDiagnostics.LogFailure(_logger, LogLevel.Error, "завантаження списку", error);
-            ListError = "Не вдалося завантажити накладні. Перевірте з’єднання з базою даних і спробуйте ще раз.";
+            ListError = "Не вдалося завантажити накладні. Перевірте з'єднання і спробуйте ще раз.";
         }
     }
 
@@ -187,7 +187,7 @@ public sealed partial class StockMovementsViewModel : ViewModelBase
         catch (Exception error)
         {
             StockMovementDiagnostics.LogFailure(_logger, LogLevel.Error, "завантаження фільтра складів", error);
-            FilterError = "Не вдалося завантажити перелік складів. Натисніть «Очистити», щоб повторити.";
+            FilterError = "Не вдалося завантажити перелік складів. Перевірте з'єднання і спробуйте ще раз.";
         }
     }
 
@@ -250,7 +250,7 @@ public sealed partial class StockMovementsViewModel : ViewModelBase
                 else
                 {
                     StockMovementDiagnostics.LogFailure(_logger, LogLevel.Error, "завантаження деталей", error);
-                    detailError = "Не вдалося завантажити деталі накладної. Спробуйте ще раз.";
+                    detailError = "Не вдалося завантажити деталі накладної. Перевірте з'єднання і спробуйте ще раз.";
                 }
             },
             onStarting: () =>

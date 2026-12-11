@@ -25,7 +25,7 @@ public partial class App : Application
         {
             _logger.LogError(args.Exception, "Неочікувана помилка в інтерфейсі");
             MessageBox.Show(
-                "Сталася неочікувана помилка. Спробуйте повторити дію.",
+                "Сталася неочікувана помилка. Спробуйте повторити дію. Подробиці записано в журнал. Зверніться до адміністратора.",
                 "Помилка",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -78,16 +78,17 @@ public partial class App : Application
         }
         catch (InvalidOperationException error)
         {
-            StartLogging(null);
+            StartLogging(null, out _);
             FailStartup(error);
             return;
         }
 
-        var loggerFactory = StartLogging(_configuration);
+        var loggerFactory = StartLogging(_configuration, out var logDirectory);
         try
         {
             var services = new ServiceCollection();
             services.AddSingleton(loggerFactory);
+            services.AddSingleton(new FileLoggingDirectory(logDirectory));
             services.AddStockFlow(_configuration);
             ConfigureServices(services);
             ServiceProvider = services.BuildServiceProvider();
@@ -113,9 +114,9 @@ public partial class App : Application
         }
     }
 
-    private ILoggerFactory StartLogging(IConfiguration? configuration)
+    private ILoggerFactory StartLogging(IConfiguration? configuration, out string directory)
     {
-        var loggerFactory = FileLogging.Create(StockFlowLogging.ResolveDirectory(configuration), out var directory);
+        var loggerFactory = FileLogging.Create(StockFlowLogging.ResolveDirectory(configuration), out directory);
         _loggerFactory = loggerFactory;
         _logger = loggerFactory.CreateLogger<App>();
         _logger.LogInformation("StockFlow {Version} запущено. Каталог журналів: {LogDirectory}",

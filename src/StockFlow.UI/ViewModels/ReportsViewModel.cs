@@ -126,7 +126,7 @@ public class ReportsViewModel : ViewModelBase
 
                 SelectedWarehouse = Warehouses[0];
                 await GenerateReportCoreAsync();
-            }, "Не вдалося завантажити звіт.");
+            }, "Не вдалося завантажити звіт. Перевірте з'єднання і спробуйте ще раз.");
         }
         finally
         {
@@ -143,7 +143,7 @@ public class ReportsViewModel : ViewModelBase
         {
             ErrorMessage = string.Empty;
             await GenerateReportCoreAsync();
-        }, "Не вдалося сформувати звіт.");
+        }, "Не вдалося сформувати звіт. Перевірте з'єднання і спробуйте ще раз.");
     }
 
     private async Task GenerateReportCoreAsync()
@@ -231,7 +231,7 @@ public class ReportsViewModel : ViewModelBase
 
             File.WriteAllText(fileName, sb.ToString(), new UTF8Encoding(true));
             return Task.CompletedTask;
-        }, "Не вдалося експортувати звіт у CSV.");
+        }, "Не вдалося експортувати звіт у CSV. Перевірте з'єднання і спробуйте ще раз.");
 
     private static string Escape(string value) =>
         $"\"{value.Replace("\"", "\"\"")}\"";

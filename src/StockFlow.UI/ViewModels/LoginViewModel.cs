@@ -23,7 +23,7 @@ public sealed partial class LoginViewModel : ViewModelBase
         },
         error => ErrorMessage = error is ValidationException validationError
             ? validationError.Message
-            : "Не вдалося увійти. Перевірте налаштування та підключення до бази даних і спробуйте ще раз.",
+            : "Не вдалося увійти. Перевірте з'єднання і спробуйте ще раз.",
         onStarting: () =>
         {
             IsBusy = true;
