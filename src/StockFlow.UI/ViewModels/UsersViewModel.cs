@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.Domain;
@@ -34,7 +36,8 @@ public sealed partial class UsersViewModel : ViewModelBase
     [ObservableProperty] private string _editorFullName = string.Empty;
     [ObservableProperty] private bool _isEditorOpen;
 
-    public UsersViewModel(UserService service, ICurrentUserContext current, IConfirmationService confirmation)
+    public UsersViewModel(UserService service, ICurrentUserContext current, IConfirmationService confirmation,
+        ILogger<UsersViewModel> logger) : base(logger)
     {
         _service = service;
         _current = current;
@@ -65,9 +68,7 @@ public sealed partial class UsersViewModel : ViewModelBase
             error =>
             {
                 _all = Array.Empty<User>();
-                ErrorMessage = error is ValidationException validationError
-                    ? validationError.Message
-                    : DataErrorText.ConnectionFailed;
+                ErrorMessage = ReportFailure(error, "завантаження користувачів");
             },
             onStarting: () =>
             {
@@ -124,7 +125,8 @@ public sealed partial class UsersViewModel : ViewModelBase
         var username = EditorUsername;
         var name = EditorFullName;
         var role = EditorRole.Value ?? UserRole.Employee;
-        await MutateAsync(() =>
+        var operation = id.HasValue ? "редагування користувача" : "створення користувача";
+        await MutateAsync(operation, () =>
         {
             var result = id.HasValue ? _service.Update(id.Value, name, role) : _service.Create(username, name, password, role);
             return _all.Where(u => u.Id != result.Id).Append(result).OrderBy(u => u.Username).ToArray();
@@ -134,7 +136,7 @@ public sealed partial class UsersViewModel : ViewModelBase
     private async Task ToggleAsync(UserRow? row)
     {
         if (row is null || IsBusy || !CanManage) return;
-        await MutateAsync(() =>
+        await MutateAsync("зміна стану користувача", () =>
         {
             _service.SetActive(row.Id, !row.User.IsActive);
             return _all.Select(u => u.Id == row.Id ? new User
@@ -152,13 +154,13 @@ public sealed partial class UsersViewModel : ViewModelBase
     {
         if (row is null || IsBusy || !CanManage) return;
         if (!_confirmation.Confirm($"Видалити користувача «{row.Username}»?")) return;
-        await MutateAsync(() =>
+        await MutateAsync("видалення користувача", () =>
         {
             _service.Delete(row.Id);
             return _all.Where(u => u.Id != row.Id).ToArray();
         }, closeEditor: _editingId == row.Id);
     }
-    private async Task MutateAsync(Func<IReadOnlyList<User>> action, bool closeEditor = false)
+    private async Task MutateAsync(string operation, Func<IReadOnlyList<User>> action, bool closeEditor = false)
     {
         await ExecuteSafelyAsync(async () =>
         {
@@ -167,11 +169,14 @@ public sealed partial class UsersViewModel : ViewModelBase
             _all = fallback;
             try { _all = await Task.Run(_service.GetAll); }
             catch (ValidationException error) { _all = Array.Empty<User>(); ErrorMessage = error.Message; }
-            catch (Exception) { ErrorMessage = "Зміни збережено, але не вдалося оновити список. Перевірте з'єднання і спробуйте ще раз."; }
+
+            catch (Exception error)
+                {
+                    ErrorDiagnostics.LogFailure(Logger, LogLevel.Error, "оновлення списку користувачів після збереження змін", error);
+                    ErrorMessage = "Зміни збережено, але не вдалося оновити список. Перевірте з'єднання і спробуйте ще раз.";
+                }
         },
-        error => ErrorMessage = error is ValidationException validationError
-            ? validationError.Message
-            : DataErrorText.ConnectionFailed,
+        error => ErrorMessage = ReportFailure(error, operation),
         onStarting: () =>
         {
             IsBusy = true;
@@ -183,5 +188,14 @@ public sealed partial class UsersViewModel : ViewModelBase
             ApplyFilter();
             OnPropertyChanged(nameof(CanManage));
         });
+    }
+
+    private string ReportFailure(Exception error, string operation)
+    {
+        if (error is ValidationException validationError)
+            return validationError.Message;
+
+        ErrorDiagnostics.LogFailure(Logger, LogLevel.Error, operation, error);
+        return DataErrorText.ConnectionFailed;
     }
 }

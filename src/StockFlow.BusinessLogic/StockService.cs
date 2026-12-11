@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.DataAccess;
 using StockFlow.DataAccess.Products;
@@ -20,17 +21,20 @@ public sealed class StockService
     private readonly IProductRepository _productRepository;
     private readonly IWarehouseRepository _warehouseRepository;
     private readonly ICurrentUserContext _currentUser;
+    private readonly ILogger<StockService> _logger;
 
     public StockService(
         IStockRepository stockRepository,
         IProductRepository productRepository,
         IWarehouseRepository warehouseRepository,
-        ICurrentUserContext currentUser)
+        ICurrentUserContext currentUser,
+        ILogger<StockService> logger)
     {
         _stockRepository = stockRepository ?? throw new ArgumentNullException(nameof(stockRepository));
         _productRepository = productRepository ?? throw new ArgumentNullException(nameof(productRepository));
         _warehouseRepository = warehouseRepository ?? throw new ArgumentNullException(nameof(warehouseRepository));
         _currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     public static bool IsBelowThreshold(int quantity, int minThreshold) =>
@@ -101,6 +105,8 @@ public sealed class StockService
     {
         if (!_currentUser.IsAdmin)
         {
+            _logger.LogWarning("Відмова за роллю: користувач {Username} ({Role}), спроба змінити мінімальну норму товару {ProductId} на складі {WarehouseId}",
+                _currentUser.CurrentUser.Username, _currentUser.Role, productId, warehouseId);
             throw new InvalidOperationException(MinThresholdAdminOnlyMessage);
         }
 
@@ -115,6 +121,9 @@ public sealed class StockService
         }
 
         _stockRepository.UpdateMinThreshold(productId, warehouseId, minThreshold);
+        _logger.LogInformation(
+            "Мінімальну норму товару {ProductId} на складі {WarehouseId} змінено на {MinThreshold}. Користувач: {Username}",
+            productId, warehouseId, minThreshold, _currentUser.CurrentUser.Username);
     }
 
 

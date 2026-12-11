@@ -2,13 +2,13 @@ using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Windows;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.BusinessLogic.Warehouses;
 using StockFlow.Domain;
+using StockFlow.UI.Services;
 
 namespace StockFlow.UI.ViewModels;
 
@@ -16,6 +16,7 @@ public class WarehousesViewModel : ViewModelBase
 {
     private readonly WarehouseService _warehouseService;
     private readonly ICurrentUserContext _userContext;
+    private readonly IConfirmationService _confirmation;
     private Task? _loadTask;
 
     public ObservableCollection<Warehouse> Warehouses { get; } = new();
@@ -109,10 +110,12 @@ public class WarehousesViewModel : ViewModelBase
     public WarehousesViewModel(
         WarehouseService warehouseService,
         ICurrentUserContext userContext,
+        IConfirmationService confirmation,
         ILogger<WarehousesViewModel> logger) : base(logger)
     {
         _warehouseService = warehouseService;
         _userContext = userContext;
+        _confirmation = confirmation;
 
         OpenCreateFormCommand = new RelayCommand(OpenCreateForm, () => CanManage && !IsBusy);
         OpenEditFormCommand = new RelayCommand<Warehouse>(OpenEditForm, w => CanManage && !IsBusy && w is not null);
@@ -285,13 +288,7 @@ public class WarehousesViewModel : ViewModelBase
     {
         if (warehouse == null || !CanManage || IsBusy) return;
 
-        var result = MessageBox.Show(
-            $"Видалити склад «{warehouse.Name}»?",
-            "Підтвердження видалення",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-
-        if (result != MessageBoxResult.Yes) return;
+        if (!_confirmation.Confirm($"Видалити склад «{warehouse.Name}»?")) return;
 
         await RunSafeAsync(async () =>
         {
