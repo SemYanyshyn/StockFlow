@@ -42,3 +42,5 @@ public static class FileLogging
         }
     }
 }
+
+public sealed record FileLoggingDirectory(string Path);

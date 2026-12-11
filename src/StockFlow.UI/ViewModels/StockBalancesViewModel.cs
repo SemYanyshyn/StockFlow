@@ -154,7 +154,7 @@ public class StockBalancesViewModel : ViewModelBase
                 _selectedWarehouse = allOption;
                 OnPropertyChanged(nameof(SelectedWarehouse));
                 SetRows(data.Item2);
-            }, "Не вдалося завантажити залишки.");
+            }, "Не вдалося завантажити залишки. Перевірте з'єднання і спробуйте ще раз.");
 
             if (!string.IsNullOrEmpty(ErrorMessage))
             {
@@ -194,7 +194,7 @@ public class StockBalancesViewModel : ViewModelBase
                 _stockService.UpdateMinThreshold(selectedRow.ProductId, selectedRow.WarehouseId, minThreshold));
             var rows = await Task.Run(() => _stockService.GetRows());
             SetRows(rows, selectedRow.ProductId, selectedRow.WarehouseId);
-        }, "Не вдалося зберегти мінімальну норму запасу.");
+        }, "Не вдалося зберегти мінімальну норму запасу. Перевірте з'єднання і спробуйте ще раз.");
     }
 
     private void SetRows(

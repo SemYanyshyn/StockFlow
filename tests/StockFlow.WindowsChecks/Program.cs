@@ -13,6 +13,7 @@ using StockFlow.BusinessLogic.Products;
 using StockFlow.BusinessLogic.Suppliers;
 using StockFlow.BusinessLogic.Users;
 using StockFlow.DataAccess;
+using StockFlow.UI;
 using StockFlow.UI.Services;
 using StockFlow.UI.ViewModels;
 using StockFlow.UI.Views;
@@ -80,8 +81,10 @@ internal static partial class Program
     }
     private static ServiceProvider Provider(string connection)
     {
-        var services = new ServiceCollection().AddStockFlow(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:StockFlow"] = connection }).Build());
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:StockFlow"] = connection }).Build();
+        var services = new ServiceCollection().AddStockFlow(configuration);
+        services.AddSingleton(new FileLoggingDirectory(StockFlowLogging.ResolveDirectory(configuration)));
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddTransient<ProductsViewModel>(); services.AddTransient<CategoriesViewModel>();
         services.AddTransient<SuppliersViewModel>(); services.AddTransient<WarehousesViewModel>();
@@ -198,6 +201,10 @@ internal static partial class Program
         Check(succeeded && context.IsAdmin, "admin login VM establishes real context");
         var shell = provider.GetRequiredService<MainWindowViewModel>();
         Check(shell.IsAdmin, "admin shell resolves permissions after login");
+        var adminShellView = new MainWindow { DataContext = shell };
+        await Render((FrameworkElement)adminShellView.Content, "main-admin");
+        Check(((Button)adminShellView.FindName("OpenLogDirectoryButton")).Visibility == Visibility.Visible,
+            "admin shell shows log directory menu item");
 
         var reportToken = Guid.NewGuid().ToString("N")[..8];
         var reportProductName = "SA7-4 report " + reportToken;
@@ -517,7 +524,12 @@ internal static partial class Program
         using var employeeProvider = Provider(connection);
         var employeeLogin = new LoginViewModel(employeeProvider.GetRequiredService<AuthService>()) { Username = "employee" };
         await employeeLogin.LoginCommand.ExecuteAsync("EmployeeDemo!2026");
-        Check(employeeLogin.ErrorMessage is null && !employeeProvider.GetRequiredService<MainWindowViewModel>().IsAdmin, "employee login and shell permissions");
+        var employeeShell = employeeProvider.GetRequiredService<MainWindowViewModel>();
+        Check(employeeLogin.ErrorMessage is null && !employeeShell.IsAdmin, "employee login and shell permissions");
+        var employeeShellView = new MainWindow { DataContext = employeeShell };
+        await Render((FrameworkElement)employeeShellView.Content, "main-employee");
+        Check(((Button)employeeShellView.FindName("OpenLogDirectoryButton")).Visibility == Visibility.Collapsed,
+            "employee shell hides log directory menu item");
         var employeeSuppliers = employeeProvider.GetRequiredService<SuppliersViewModel>();
         await employeeSuppliers.LoadAsync();
         var employeeView = new SuppliersView { DataContext = employeeSuppliers };

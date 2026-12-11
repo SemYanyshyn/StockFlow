@@ -169,6 +169,7 @@ public sealed partial class UsersViewModel : ViewModelBase
             _all = fallback;
             try { _all = await Task.Run(_service.GetAll); }
             catch (ValidationException error) { _all = Array.Empty<User>(); ErrorMessage = error.Message; }
+
             catch (Exception error)
             {
                 ErrorDiagnostics.LogFailure(Logger, LogLevel.Error, "оновлення списку користувачів після збереження змін", error);

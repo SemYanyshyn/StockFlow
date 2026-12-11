@@ -1,4 +1,4 @@
-﻿<Window x:Class="StockFlow.UI.Views.MainWindow"
+<Window x:Class="StockFlow.UI.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:StockFlow.UI.ViewModels"
@@ -59,6 +59,11 @@
             <Button Style="{StaticResource SidebarButton}" Content="Користувачі"
                     Command="{Binding NavigateUsersCommand}"
                     Tag="{Binding Navigation.CurrentView, Converter={StaticResource ActiveSectionConverter}, ConverterParameter={x:Type vm:UsersViewModel}}"
+                    Visibility="{Binding IsAdmin, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+            <Button x:Name="OpenLogDirectoryButton"
+                    Style="{StaticResource SidebarButton}"
+                    Content="Відкрити папку журналів"
+                    Command="{Binding OpenLogDirectoryCommand}"
                     Visibility="{Binding IsAdmin, Converter={StaticResource BooleanToVisibilityConverter}}"/>
         </StackPanel>
         <Border Grid.Column="1" Background="{StaticResource BackgroundBrush}" Padding="0">

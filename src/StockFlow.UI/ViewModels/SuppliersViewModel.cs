@@ -13,7 +13,7 @@ namespace StockFlow.UI.ViewModels;
 public sealed class SuppliersViewModel : ViewModelBase
 {
     private const string LoadErrorText = "Не вдалося завантажити постачальників. Перевірте з'єднання з базою даних.";
-    private const string SaveErrorText = "Не вдалося зберегти постачальника. Перевірте підключення до бази даних.";
+    private const string SaveErrorText = "Не вдалося зберегти постачальника. Перевірте з'єднання і спробуйте ще раз.";
 
     private readonly SupplierService _service;
     private readonly IConfirmationService _confirmation;
@@ -187,7 +187,7 @@ public sealed class SuppliersViewModel : ViewModelBase
             // The write succeeded. Keep the saved record visible even if refresh fails.
             _allSuppliers = _allSuppliers.Where(s => s.Id != added.Id).Append(added).OrderBy(s => s.Name).ToArray();
             LogUnexpectedError(error, "refresh after save");
-            ErrorMessage = "Постачальника збережено, але оновити список з бази не вдалося.";
+            ErrorMessage = "Постачальника збережено, але не вдалося оновити список. Перевірте з'єднання і спробуйте ще раз.";
         }
         finally
         {
