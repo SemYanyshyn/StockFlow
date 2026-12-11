@@ -171,10 +171,10 @@ public sealed partial class UsersViewModel : ViewModelBase
             catch (ValidationException error) { _all = Array.Empty<User>(); ErrorMessage = error.Message; }
 
             catch (Exception error)
-                {
-                    ErrorDiagnostics.LogFailure(Logger, LogLevel.Error, "оновлення списку користувачів після збереження змін", error);
-                    ErrorMessage = "Зміни збережено, але не вдалося оновити список. Перевірте з'єднання і спробуйте ще раз.";
-                }
+            {
+                ErrorDiagnostics.LogFailure(Logger, LogLevel.Error, "оновлення списку користувачів після збереження змін", error);
+                ErrorMessage = "Зміни збережено, але оновити список не вдалося. Натисніть «Оновити».";
+            }
         },
         error => ErrorMessage = ReportFailure(error, operation),
         onStarting: () =>
