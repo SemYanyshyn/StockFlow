@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Microsoft.Extensions.Logging;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.DataAccess;
 
@@ -40,10 +41,14 @@ public sealed record MovementReportData(
 public sealed class StockReportingQueryService
 {
     private readonly IStockReportingQueryRepository _repository;
+    private readonly ILogger<StockReportingQueryService> _logger;
 
-    public StockReportingQueryService(IStockReportingQueryRepository repository)
+    public StockReportingQueryService(
+        IStockReportingQueryRepository repository,
+        ILogger<StockReportingQueryService> logger)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     public IReadOnlyList<StockBalanceDto> GetStockBalances(int? warehouseId = null)
@@ -103,7 +108,11 @@ public sealed class StockReportingQueryService
         var from = dateFrom?.Date;
         var to = dateTo?.Date;
         if (from.HasValue && to.HasValue && from.Value > to.Value)
+        {
+            _logger.LogWarning("Некоректний період звіту: дата початку {DateFrom} пізніша за кінцеву дату {DateTo}.",
+                from, to);
             throw new ValidationException("Дата початку не може бути пізнішою за кінцеву дату.");
+        }
 
         ValidateWarehouseId(warehouseId);
         var rows = _repository.GetMovementSummary(from, to, warehouseId);
@@ -137,9 +146,12 @@ public sealed class StockReportingQueryService
         return new MovementReportData(result, totals);
     }
 
-    private static void ValidateWarehouseId(int? warehouseId)
+    private void ValidateWarehouseId(int? warehouseId)
     {
         if (warehouseId is <= 0)
+        {
+            _logger.LogWarning("Некоректний ідентифікатор складу у запиті звіту: {WarehouseId}.", warehouseId);
             throw new ValidationException("Некоректний ідентифікатор складу.");
+        }
     }
 }

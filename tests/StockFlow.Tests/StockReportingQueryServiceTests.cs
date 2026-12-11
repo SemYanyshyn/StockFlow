@@ -1,4 +1,6 @@
 using System.Net.Sockets;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using StockFlow.BusinessLogic;
 using StockFlow.BusinessLogic.Products;
 using StockFlow.DataAccess;
@@ -14,13 +16,16 @@ public sealed class StockReportingQueryServiceTests
     public void GetMovementSummary_ПеревернутийПеріод_КидаєValidationExceptionБезВикликівРепозиторію()
     {
         var repository = new FakeStockReportingQueryRepository();
-        var service = new StockReportingQueryService(repository);
+        var logger = new FakeLogger<StockReportingQueryService>();
+        var service = new StockReportingQueryService(repository, logger);
 
         var error = Assert.Throws<ValidationException>(() =>
             service.GetMovementSummary(new DateTime(2026, 11, 14), new DateTime(2026, 11, 13)));
 
         Assert.Equal("Дата початку не може бути пізнішою за кінцеву дату.", error.Message);
         Assert.Equal(0, repository.Calls);
+        Assert.Single(logger.At(LogLevel.Warning));
+        Assert.Empty(logger.At(LogLevel.Error));
     }
 
     [Fact]
@@ -29,7 +34,7 @@ public sealed class StockReportingQueryServiceTests
         var date = new DateTime(2026, 11, 13);
         var repository = new FakeStockReportingQueryRepository();
         repository.Movements.Add(new Movement("Сир", "кг", "Склад 1", 5, true, date.AddHours(23).AddMinutes(59)));
-        var service = new StockReportingQueryService(repository);
+        var service = new StockReportingQueryService(repository, NullLogger<StockReportingQueryService>.Instance);
 
         var summary = service.GetMovementSummary(date, date);
 
@@ -48,7 +53,7 @@ public sealed class StockReportingQueryServiceTests
         repository.Movements.Add(new Movement(
             "Сир", "кг", "Склад 1", 6, true,
             dateTo.AddDays(1).AddMicroseconds(-1)));
-        var service = new StockReportingQueryService(repository);
+        var service = new StockReportingQueryService(repository, NullLogger<StockReportingQueryService>.Instance);
 
         var row = Assert.Single(service.GetMovementSummary(dateFrom, dateTo));
 
@@ -65,7 +70,7 @@ public sealed class StockReportingQueryServiceTests
             "Сир", "кг", "Склад 1", 4, true,
             dateFrom.AddDays(-1).AddHours(23).AddMinutes(59).AddSeconds(59)));
         repository.Movements.Add(new Movement("Сир", "кг", "Склад 1", 6, true, dateTo.AddDays(1)));
-        var service = new StockReportingQueryService(repository);
+        var service = new StockReportingQueryService(repository, NullLogger<StockReportingQueryService>.Instance);
 
         var summary = service.GetMovementSummary(dateFrom, dateTo);
 
@@ -76,7 +81,7 @@ public sealed class StockReportingQueryServiceTests
     public void GetMovementSummary_ПеріодБезРухів_ПовертаєПорожнійРезультат()
     {
         var repository = new FakeStockReportingQueryRepository();
-        var service = new StockReportingQueryService(repository);
+        var service = new StockReportingQueryService(repository, NullLogger<StockReportingQueryService>.Instance);
 
         var summary = service.GetMovementSummary(new DateTime(2026, 11, 12), new DateTime(2026, 11, 13));
 
@@ -93,7 +98,7 @@ public sealed class StockReportingQueryServiceTests
         repository.Movements.Add(new Movement("Сир", "кг", "Склад 1", 2, false, date.AddHours(10)));
         repository.Movements.Add(new Movement("Сир", "кг", "Склад 2", 7, true, date.AddHours(11)));
         repository.Movements.Add(new Movement("Сир", "кг", "Склад 2", 3, false, date.AddHours(12)));
-        var service = new StockReportingQueryService(repository);
+        var service = new StockReportingQueryService(repository, NullLogger<StockReportingQueryService>.Instance);
 
         var summary = service.GetMovementSummary(date, date);
 
@@ -119,7 +124,7 @@ public sealed class StockReportingQueryServiceTests
         repository.Movements.Add(new Movement("Сир", "кг", "Склад 1", 2, false, date.AddHours(10), WarehouseId: 1));
         repository.Movements.Add(new Movement("Сир", "кг", "Склад 2", 7, true, date.AddHours(11), WarehouseId: 2));
         repository.Movements.Add(new Movement("Сир", "кг", "Склад 2", 3, false, date.AddHours(12), WarehouseId: 2));
-        var service = new StockReportingQueryService(repository);
+        var service = new StockReportingQueryService(repository, NullLogger<StockReportingQueryService>.Instance);
 
         var report = service.GetMovementReport(date, date, warehouseId: 2);
 
@@ -138,7 +143,7 @@ public sealed class StockReportingQueryServiceTests
         repository.Movements.Add(new Movement("Сир", "kg", "Склад 1", 10, true, date, WarehouseId: 1));
         repository.Movements.Add(new Movement("Молоко", "liter", "Склад 1", 4, true, date, WarehouseId: 1, ProductId: 2));
         repository.Movements.Add(new Movement("Сир", "kg", "Склад 2", 7, true, date, WarehouseId: 2));
-        var service = new StockReportingQueryService(repository);
+        var service = new StockReportingQueryService(repository, NullLogger<StockReportingQueryService>.Instance);
 
         var report = service.GetMovementReport(date, date);
 
@@ -161,7 +166,7 @@ public sealed class StockReportingQueryServiceTests
         repository.Movements.Add(new Movement(
             "Сир", "кг", "Склад 1", 9, true,
             dateTo.AddHours(23).AddMinutes(59)));
-        var service = new StockReportingQueryService(repository);
+        var service = new StockReportingQueryService(repository, NullLogger<StockReportingQueryService>.Instance);
 
         var row = Assert.Single(service.GetMovementSummary(dateFrom, dateTo));
 
@@ -180,7 +185,7 @@ public sealed class StockReportingQueryServiceTests
         var repository = new FakeStockReportingQueryRepository();
         repository.Balances.Add(new StockBalanceQueryRow(
             1, "Сир", "кг", 1, "Склад 1", quantity, minThreshold));
-        var service = new StockReportingQueryService(repository);
+        var service = new StockReportingQueryService(repository, NullLogger<StockReportingQueryService>.Instance);
 
         var balance = Assert.Single(service.GetStockBalances());
 
@@ -194,7 +199,7 @@ public sealed class StockReportingQueryServiceTests
         repository.Balances.Add(new StockBalanceQueryRow(1, "Сир", "kg", 1, "Склад 1", 2, 4));
         repository.Balances.Add(new StockBalanceQueryRow(1, "Сир", "kg", 2, "Склад 2", 3, 2));
         repository.Balances.Add(new StockBalanceQueryRow(2, "Молоко", "liter", 1, "Склад 1", 4, 0));
-        var service = new StockReportingQueryService(repository);
+        var service = new StockReportingQueryService(repository, NullLogger<StockReportingQueryService>.Instance);
 
         var balances = service.GetStockBalances();
 
@@ -212,7 +217,7 @@ public sealed class StockReportingQueryServiceTests
         var repository = new FakeStockReportingQueryRepository();
         repository.Balances.Add(new StockBalanceQueryRow(1, "Сир", "kg", 1, "Склад 1", 2, 4));
         repository.Balances.Add(new StockBalanceQueryRow(1, "Сир", "kg", 2, "Склад 2", 3, 2));
-        var service = new StockReportingQueryService(repository);
+        var service = new StockReportingQueryService(repository, NullLogger<StockReportingQueryService>.Instance);
 
         var balance = Assert.Single(service.GetStockBalances(2));
 

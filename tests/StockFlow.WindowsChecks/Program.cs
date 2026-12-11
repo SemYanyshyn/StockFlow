@@ -331,6 +331,22 @@ internal static partial class Program
                   reports.MovementRows.Count == 0 &&
                   movementGrid.Items.Count == 0,
                 "екран звітів показує порожній стан для періоду без рухів");
+
+            const string warehouseInUseMessage =
+                "Неможливо видалити склад, оскільки на ньому є залишки або рухи товарів.";
+            var warehouses = provider.GetRequiredService<WarehousesViewModel>();
+            await warehouses.LoadAsync();
+            confirmation.Answer = true;
+            await warehouses.DeleteWarehouseCommand.ExecuteAsync(
+                warehouses.Warehouses.Single(warehouse => warehouse.Id == reportWarehouse2Id));
+            var warehousesView = new WarehousesView { DataContext = warehouses };
+            await Render(warehousesView, "warehouses-delete-in-use");
+            var warehouseErrorText = Descendants<TextBlock>(warehousesView)
+                .SingleOrDefault(text => text.Text == warehouseInUseMessage && Grid.GetRow(text) == 1);
+            Check(warehouses.ErrorMessage == warehouseInUseMessage,
+                "модель екрана складів зберігає причину відмови видалення");
+            Check(warehouseErrorText is { Visibility: Visibility.Visible },
+                "екран складів показує причину відмови видалення складу із залишками");
         }
         finally
         {
@@ -433,8 +449,10 @@ internal static partial class Program
         var supplierView = new SuppliersView { DataContext = suppliers };
         await Render(supplierView, "suppliers-admin", 760, 560);
         confirmation.Answer = false;
+        var confirmationCallsBeforeSupplierCancel = confirmation.Calls;
         await suppliers.DeleteCommand.ExecuteAsync(suppliers.Suppliers[0]);
-        Check(confirmation.Calls == 1 && suppliers.Suppliers.Count > 0, "supplier deletion cancellation through confirmation service");
+        Check(confirmation.Calls == confirmationCallsBeforeSupplierCancel + 1 && suppliers.Suppliers.Count > 0,
+            "supplier deletion cancellation through confirmation service");
         suppliers.SearchText = ""; suppliers.OpenEditorCommand.Execute(null); suppliers.NewName = "Delete UI";
         await suppliers.AddCommand.ExecuteAsync(null);
         confirmation.Answer = true;

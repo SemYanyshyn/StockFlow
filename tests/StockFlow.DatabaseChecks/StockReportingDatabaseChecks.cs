@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using StockFlow.BusinessLogic;
 using StockFlow.DataAccess;
@@ -13,7 +14,9 @@ internal static class StockReportingDatabaseChecks
         var numberPrefix = "SA7-4-" + token;
         var dateFrom = new DateTime(2026, 11, 10, 0, 0, 0, DateTimeKind.Unspecified);
         var dateTo = new DateTime(2026, 11, 12, 0, 0, 0, DateTimeKind.Unspecified);
-        var service = new StockReportingQueryService(new StockReportingQueryRepository(factory));
+        var service = new StockReportingQueryService(
+            new StockReportingQueryRepository(factory),
+            NullLogger<StockReportingQueryService>.Instance);
 
         try
         {
