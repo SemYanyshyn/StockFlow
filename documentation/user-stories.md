@@ -1,6 +1,10 @@
+# Історії користувачів
+
+Історії написані англійською, як і відповідні issues на GitHub: біля кожної назви стоїть посилання на її issue. Що з них реалізовано і чим це перевірено, описано в [user-stories-status.md](user-stories-status.md).
+
 ## Products and categories
 
-**View product list**
+**View product list** ([#21](https://github.com/SemYanyshyn/StockFlow/issues/21))
 
 As **any role**,
 **I want to** view the list of products with a category filter,
@@ -12,7 +16,7 @@ As **any role**,
 
 ---
 
-**Add a product category**
+**Add a product category** ([#22](https://github.com/SemYanyshyn/StockFlow/issues/22))
 
 As an **Admin**,
 **I want to** add a new product category,
@@ -24,7 +28,7 @@ As an **Admin**,
 
 ---
 
-**Search for a product by name**
+**Search for a product by name** ([#152](https://github.com/SemYanyshyn/StockFlow/issues/152))
 
 As **any role**,
 **I want to** search for a product by name,
@@ -37,7 +41,7 @@ As **any role**,
 
 ---
 
-**Add a product**
+**Add a product** ([#153](https://github.com/SemYanyshyn/StockFlow/issues/153))
 
 As an **Admin**,
 **I want to** add a new product,
@@ -50,7 +54,7 @@ As an **Admin**,
 
 ---
 
-**Edit a product**
+**Edit a product** ([#154](https://github.com/SemYanyshyn/StockFlow/issues/154))
 
 As an **Admin**,
 **I want to** edit a product's name, category or unit of measure,
@@ -64,7 +68,7 @@ As an **Admin**,
 
 ---
 
-**Delete a product**
+**Delete a product** ([#155](https://github.com/SemYanyshyn/StockFlow/issues/155))
 
 As an **Admin**,
 **I want to** delete a product that is no longer needed,
@@ -77,7 +81,7 @@ As an **Admin**,
 
 ---
 
-**Edit a product category**
+**Edit a product category** ([#156](https://github.com/SemYanyshyn/StockFlow/issues/156))
 
 As an **Admin**,
 **I want to** rename a category,
@@ -90,7 +94,7 @@ As an **Admin**,
 
 ---
 
-**Delete a product category**
+**Delete a product category** ([#157](https://github.com/SemYanyshyn/StockFlow/issues/157))
 
 As an **Admin**,
 **I want to** delete an unused category,
@@ -103,7 +107,7 @@ As an **Admin**,
 
 ---
 
-**View the list of categories**
+**View the list of categories** ([#158](https://github.com/SemYanyshyn/StockFlow/issues/158))
 
 As **any role**,
 **I want to** view the list of product categories,
@@ -114,7 +118,7 @@ As **any role**,
 
 ---
 
-**Search for a category by name**
+**Search for a category by name** ([#191](https://github.com/SemYanyshyn/StockFlow/issues/191))
 
 As **any role**,
 **I want to** search for a category by name,
@@ -128,7 +132,7 @@ As **any role**,
 
 ## Suppliers
 
-**Add a supplier**
+**Add a supplier** ([#33](https://github.com/SemYanyshyn/StockFlow/issues/33))
 
 As an **Admin**,
 **I want to** add a new supplier with contact details,
@@ -141,7 +145,7 @@ As an **Admin**,
 
 ---
 
-**Search for a supplier**
+**Search for a supplier** ([#34](https://github.com/SemYanyshyn/StockFlow/issues/34))
 
 As **any role**,
 **I want to** search for a supplier by name,
@@ -152,7 +156,7 @@ As **any role**,
 
 ---
 
-**Edit a supplier**
+**Edit a supplier** ([#159](https://github.com/SemYanyshyn/StockFlow/issues/159))
 
 As an **Admin**,
 **I want to** edit a supplier's name and contact details,
@@ -165,7 +169,7 @@ As an **Admin**,
 
 ---
 
-**Delete a supplier**
+**Delete a supplier** ([#160](https://github.com/SemYanyshyn/StockFlow/issues/160))
 
 As an **Admin**,
 **I want to** delete a supplier I no longer work with,
@@ -180,7 +184,7 @@ As an **Admin**,
 
 ## Invoices / stock movements
 
-**Register a stock receipt**
+**Register a stock receipt** ([#30](https://github.com/SemYanyshyn/StockFlow/issues/30))
 
 As an **Employee**,
 **I want to** register a stock receipt from a supplier,
@@ -195,7 +199,7 @@ As an **Employee**,
 
 ---
 
-**Register a stock write-off**
+**Register a stock write-off** ([#32](https://github.com/SemYanyshyn/StockFlow/issues/32))
 
 As an **Employee**,
 **I want to** register a stock write-off,
@@ -211,7 +215,7 @@ As an **Employee**,
 
 ---
 
-**View the list of stock movements**
+**View the list of stock movements** ([#161](https://github.com/SemYanyshyn/StockFlow/issues/161))
 
 As **any role**,
 **I want to** view the history of stock movements and filter it,
@@ -227,7 +231,7 @@ As **any role**,
 
 ## Stock, warehouses, and reporting
 
-**View current stock levels**
+**View current stock levels** ([#31](https://github.com/SemYanyshyn/StockFlow/issues/31))
 
 As **any role**,
 **I want to** view the current stock levels for each warehouse,
@@ -239,7 +243,7 @@ As **any role**,
 
 ---
 
-**Add a warehouse**
+**Add a warehouse** ([#57](https://github.com/SemYanyshyn/StockFlow/issues/57))
 
 As an **Admin**,
 **I want to** add a new warehouse,
@@ -251,7 +255,7 @@ As an **Admin**,
 
 ---
 
-**Generate a stock movement report**
+**Generate a stock movement report** ([#58](https://github.com/SemYanyshyn/StockFlow/issues/58))
 
 As **any role**,
 **I want to** generate a stock movement report for a chosen period,
@@ -263,7 +267,7 @@ As **any role**,
 
 ---
 
-**Edit a warehouse**
+**Edit a warehouse** ([#162](https://github.com/SemYanyshyn/StockFlow/issues/162))
 
 As an **Admin**,
 **I want to** edit a warehouse's name and address,
@@ -276,7 +280,7 @@ As an **Admin**,
 
 ---
 
-**Delete a warehouse**
+**Delete a warehouse** ([#163](https://github.com/SemYanyshyn/StockFlow/issues/163))
 
 As an **Admin**,
 **I want to** delete a warehouse that is no longer used,
@@ -289,7 +293,7 @@ As an **Admin**,
 
 ---
 
-**Set the minimum stock threshold**
+**Set the minimum stock threshold** ([#164](https://github.com/SemYanyshyn/StockFlow/issues/164))
 
 As an **Admin**,
 **I want to** set the minimum stock level for a product at a specific warehouse,
@@ -302,7 +306,7 @@ As an **Admin**,
 
 ---
 
-**Generate a stock report**
+**Generate a stock report** ([#165](https://github.com/SemYanyshyn/StockFlow/issues/165))
 
 As **any role**,
 **I want to** generate a report of current stock levels,
@@ -315,7 +319,7 @@ As **any role**,
 
 ---
 
-**Generate a stock movement report by warehouse**
+**Generate a stock movement report by warehouse** ([#166](https://github.com/SemYanyshyn/StockFlow/issues/166))
 
 As **any role**,
 **I want to** see receipts and write-offs grouped by warehouse for a chosen period,
@@ -330,7 +334,7 @@ As **any role**,
 
 ## Authentication and roles
 
-**Log in**
+**Log in** ([#23](https://github.com/SemYanyshyn/StockFlow/issues/23))
 
 As a **system user**,
 **I want to** log in with my username and password,
@@ -341,7 +345,7 @@ As a **system user**,
 
 ---
 
-**Create a user**
+**Create a user** ([#24](https://github.com/SemYanyshyn/StockFlow/issues/24))
 
 As an **Admin**,
 **I want to** create user accounts and assign them roles,
@@ -354,7 +358,7 @@ As an **Admin**,
 
 ---
 
-**Search and filter users**
+**Search and filter users** ([#167](https://github.com/SemYanyshyn/StockFlow/issues/167))
 
 As an **Admin**,
 **I want to** search users by login or full name and filter them by role,
@@ -368,7 +372,7 @@ As an **Admin**,
 
 ---
 
-**Edit a user**
+**Edit a user** ([#168](https://github.com/SemYanyshyn/StockFlow/issues/168))
 
 As an **Admin**,
 **I want to** change a user's full name and role,
@@ -381,7 +385,7 @@ As an **Admin**,
 
 ---
 
-**Block and unblock a user**
+**Block and unblock a user** ([#169](https://github.com/SemYanyshyn/StockFlow/issues/169))
 
 As an **Admin**,
 **I want to** block a user account,
@@ -394,7 +398,7 @@ As an **Admin**,
 
 ---
 
-**Delete a user**
+**Delete a user** ([#170](https://github.com/SemYanyshyn/StockFlow/issues/170))
 
 As an **Admin**,
 **I want to** delete an account created by mistake,
@@ -407,7 +411,7 @@ As an **Admin**,
 
 ---
 
-**See the main menu for my role**
+**See the main menu for my role** ([#171](https://github.com/SemYanyshyn/StockFlow/issues/171))
 
 As a **system user**,
 **I want to** see only the sections available to my role in the main menu,
@@ -419,7 +423,7 @@ As a **system user**,
 
 ---
 
-**Handle database connection errors**
+**Handle database connection errors** ([#172](https://github.com/SemYanyshyn/StockFlow/issues/172))
 
 As a **system user**,
 **I want to** see a clear message when the database is unavailable,

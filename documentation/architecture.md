@@ -14,8 +14,8 @@ StockFlow побудовано за **шаровою (layered) архітект�
 
 ## 2. Структура рішення
 
-Реальний каркас використовує .NET 8 і містить саме `StockFlow.sln` (не `.slnx`).
-`global.json` обирає стабільний SDK 8.0.4xx або новіший feature band .NET 8.
+Рішення використовує .NET 8 і складається з `StockFlow.sln` (не `.slnx`).
+`global.json` обирає SDK 8.0.4xx або новіший feature band .NET 8.
 
 ```text
 StockFlow.sln
@@ -23,50 +23,63 @@ global.json
 .github/workflows/ci.yml            # build-and-test, database-checks, windows-checks
 database/
   01_schema.sql                     # таблиці, ключі, ON DELETE RESTRICT, CHECK
-  02_seed.sql                       # тестові користувачі, довідники, залишки
+  02_seed.sql                       # демонстраційні користувачі, довідники, залишки
+  03_update_demo_passwords.sql      # оновлення демонстраційних паролів у наявній БД
+  04_categories_case_insensitive.sql # унікальність категорій без регістру в наявній БД
 scripts/
-  Verify-Isolated.ps1               # тимчасовий кластер для DatabaseChecks і WindowsChecks
+  Verify-Isolated.ps1               # тимчасовий кластер для DatabaseChecks, WindowsChecks і міграцій
   Verify-Movements-Isolated.sh      # тимчасовий кластер для MovementChecks
 src/
   StockFlow.Domain/                 # net8.0, незалежна модель
     Product.cs, Category.cs, UnitOfMeasure.cs
-    Supplier.cs, User.cs, UserRole.cs
-    Stock.cs, Warehouse.cs, MovementType.cs
+    Supplier.cs, Warehouse.cs, Stock.cs
+    StockMovement.cs, StockMovementDetails.cs, MovementType.cs
+    User.cs, UserRole.cs
   StockFlow.DataAccess/             # net8.0, ADO.NET / Npgsql
     DbConnectionFactory.cs          # нове закрите з'єднання на кожну операцію
-    IStockRepository.cs             # контракт залишків (модуль Саші)
-    Products/                       # CategoryRepository, ProductRepository, UnitOfMeasureColumn
+    StockRepository.cs              # залишки, GetForUpdate і Save у транзакції
+    StockMovement*Repository.cs     # запис, читання й нумерація накладних
+    StockReportingQueryRepository.cs # вибірки для звітів
+    NpgsqlStockTransactionFactory.cs # транзакція Serializable для руху товару
+    Products/                       # CategoryRepository, ProductRepository
     Suppliers/                      # SupplierRepository
+    Warehouses/                     # WarehouseRepository
+    Users/                          # UserRepository, транзакція керування користувачами
   StockFlow.BusinessLogic/          # net8.0, сервіси й правила
     ServiceCollectionExtensions.cs  # AddStockFlow: межа реєстрації DI
     StockFlowConfiguration.cs       # JSON біля executable + STOCKFLOW_ environment
+    StockFlowLogging.cs, ErrorDiagnostics.cs # журнал без секретів
+    StockMovementService.cs         # реєстрація руху й зміна залишку в одній транзакції
+    StockMovementQueryService.cs, StockMovementEditorService.cs
+    StockService.cs                 # залишки й мінімальні норми
+    StockReportingQueryService.cs   # звіти про залишки й рух товару
     Products/                       # CategoryService, ProductService, ValidationException
     Suppliers/                      # SupplierService
-    Users/                          # ICurrentUserContext, TemporaryUserContext
+    Warehouses/                     # WarehouseService
+    Users/                          # AuthService, UserService, Pbkdf2PasswordHasher, контекст сеансу
   StockFlow.UI/                     # net8.0-windows, WPF, MVVM
-    App.xaml / App.xaml.cs          # конфігурація, AddStockFlow, DI екранів
-    Services/                       # NavigationService
+    App.xaml / App.xaml.cs          # конфігурація, журнал, AddStockFlow, DI екранів
+    FileLogging.cs                  # Serilog у файл
+    Services/                       # NavigationService, ConfirmationService
     Styles/Theme.xaml               # кольори, кнопки, таблиці
-    ViewModels/                     # MainWindowViewModel, ProductsViewModel, CategoriesViewModel, SuppliersViewModel, ...
-    Views/                          # MainWindow, ProductsView, CategoriesView, SuppliersView, екрани-заглушки
+    ViewModels/                     # ViewModelBase і ViewModel кожного екрана
+    Views/                          # LoginView, MainWindow, екрани розділів і форма накладної
     appsettings.example.json        # лише безпечний приклад; не завантажується
     appsettings.json                # тільки локально, ігнорується Git
 tests/
   StockFlow.Tests/                  # net8.0, xUnit, без WPF і PostgreSQL
-    *Tests.cs                       # домен, сервіси з фейковими репозиторіями, DI, конфігурація
   StockFlow.DatabaseChecks/         # net8.0, репозиторії й обмеження схеми на PostgreSQL
   StockFlow.WindowsChecks/          # net8.0-windows, ViewModels і XAML екранів
   StockFlow.MovementChecks/         # net8.0, запити списку накладних на PostgreSQL
 documentation/
-  architecture.md
-  testing-strategy.md               # рівні тестування, угоди, крайові ситуації
-  requirements.md, user-stories.md, scenarios.md
-  stage5-integration.md             # контракти, перевірки й залежності команди
-  diagrams/                         # актуальні UML та ER
+  requirements.md, user-stories.md, user-stories-status.md, scenarios.md
+  architecture.md, how-to-add-a-screen.md
+  testing-strategy.md, database-checks-audit.md, security.md
+  diagrams/                         # UML, ER-діаграма, wireframes
 ```
 
-Модулі в DataAccess і BusinessLogic лежать у власних папках (`Products/`, `Suppliers/`, `Users/`).
-В UI екрани розкладено за типом: `Views/` і `ViewModels/`; новий екран реєструється
+Довідники в DataAccess і BusinessLogic лежать у власних папках (`Products/`, `Suppliers/`,
+`Warehouses/`, `Users/`), а накладні, залишки й звіти — у корені проєкту. В UI екрани розкладено за типом: `Views/` і `ViewModels/`; новий екран реєструється
 в `App.xaml.cs` (ViewModel у DI) і в `MainWindow.xaml` (DataTemplate).
 
 Фактичні **прямі** `ProjectReference`:
@@ -88,7 +101,7 @@ documentation/
 DatabaseChecks, WindowsChecks і MovementChecks не входять у `StockFlow.sln`
 і запускаються окремими скриптами або jobs CI.
 
-Npgsql 8.0.9 використовується в DataAccess; CommunityToolkit.Mvvm 8.4.2 — у UI.
+Npgsql 10.0.3 використовується в DataAccess; CommunityToolkit.Mvvm 8.4.2 і Serilog — у UI.
 Tests використовує xUnit 2.9.3, runner 3.1.5 і Microsoft.NET.Test.Sdk 17.14.1.
 Компоненти Microsoft.Extensions 8.0.x додані лише до проєктів, які їх використовують.
 
@@ -106,9 +119,7 @@ JSON. `appsettings.example.json` ніколи не використовуєть�
 мінімальне вікно можуть бути створені; перше отримання фабрики дає зрозумілу
 помилку без пароля. Некоректний JSON також дає очищену від вмісту файлу помилку.
 
-Поточний стан реалізованих модулів наведено в розділі «Поточний стан» у
-[README](../README.md). Розділи 3–6 описують цільову архітектуру, зокрема
-сервіси й репозиторії модулів, які ще в роботі.
+Що вміє кожен модуль, наведено в розділі «Поточний стан» у [README](../README.md).
 
 ## 3. Основні компоненти та їх відповідальність
 
@@ -123,14 +134,14 @@ JSON. `appsettings.example.json` ніколи не використовуєть�
 
 ### BusinessLogic
 
-Сервіси, згруповані за модулями: `ProductService`, `CategoryService`, `SupplierService`, `StockMovementService`, `StockService`, `WarehouseService`, `ReportService`, `AuthService`, `UserService`.
+Сервіси, згруповані за модулями: `ProductService`, `CategoryService`, `SupplierService`, `StockMovementService`, `StockMovementQueryService`, `StockService`, `WarehouseService`, `StockReportingQueryService`, `AuthService`, `UserService`.
 
 - **Відповідає за:** бізнес-правила та валідацію (обов'язкові поля, унікальність назви категорії, заборона списання понад залишок, перевірка ролі), керування транзакціями.
 - **Не містить:** SQL-запитів і звернень до елементів інтерфейсу.
 
 ### DataAccess
 
-Репозиторії на ADO.NET: `ProductRepository`, `CategoryRepository`, `SupplierRepository`, `StockMovementRepository`, `StockRepository`, `WarehouseRepository`, `UserRepository`, а також спільний `DbConnectionFactory`, через який усі репозиторії отримують підключення до бази.
+Репозиторії на ADO.NET: `ProductRepository`, `CategoryRepository`, `SupplierRepository`, `StockMovementRepository`, `StockMovementReadRepository`, `StockRepository`, `StockReportingQueryRepository`, `WarehouseRepository`, `UserRepository`, а також спільний `DbConnectionFactory`, через який усі репозиторії отримують підключення до бази.
 
 - **Відповідає за:** читання й запис даних у PostgreSQL. Усі запити параметризовані.
 - **Не містить:** бізнес-правил і повідомлень для користувача.
@@ -148,10 +159,9 @@ JSON. `appsettings.example.json` ніколи не використовуєть�
 | Модуль | Відповідальний |
 |---|---|
 | Товари / Категорії | Таня |
-| Постачальники | Мар'ян |
-| Накладні (рух товару) | Семен |
-| Залишки / Склади / Звіти | Саша |
-| Спільне: вхід, головне меню, користувачі | — |
+| Постачальники, база даних, вхід і користувачі | Мар'ян |
+| Накладні (рух товару), каркас рішення | Семен |
+| Залишки / Склади / Звіти, головне меню | Саша |
 
 ## 4. Взаємодія компонентів
 
@@ -279,10 +289,11 @@ PostgreSQL обрано як СУБД проєкту, бо вона:
 - ефективно виконує агрегатні запити (`SUM`, `COUNT`, `GROUP BY`) та фільтрацію за діапазонами дат, що критично для швидкодії модуля «Звіти»;
 - має нативний високопродуктивний ADO.NET-провайдер для .NET (`Npgsql`), який підтримує повну параметризацію запитів і вбудоване керування пулом підключень;
 - є відкритою системою з вільною ліцензією (PostgreSQL License) і легко розгортається локально або в Docker-контейнерах.
-## 7. Реалізовані MA-8–MA-10
 
-`UserRepository` і `AuthService` забезпечують справжній вхід. `AuthenticatedUserContext` реєструється singleton замість тимчасового контексту; головне вікно та залежні від ролі ViewModels створюються після входу. Контекст не видає хеш пароля й повертає копію даних сесії. `Pbkdf2PasswordHasher` зберігає версію, ітерації, випадкову сіль і хеш в одному рядку.
+### Вхід і керування користувачами
 
-Для керування користувачами `UserService` володіє `IUserManagementTransaction`: репозиторій відкриває незалежне з’єднання та транзакцію READ COMMITTED і бере SHARE ROW EXCLUSIVE на users до читання guard-даних. Сервіс у цій транзакції перевіряє роль виконавця, себе, останнього активного Адміна та зв’язки, викликає запис і Commit. Dispose без Commit відкочує зміни. Так дві копії застосунку не можуть одночасно пройти застарілий COUNT і прибрати обох Адмінів. SQL та блокування залишаються у DataAccess.
+`AuthService` перевіряє логін і пароль через `UserRepository`, після чого `AuthenticatedUserContext` реєструється як singleton. Головне вікно та залежні від ролі ViewModels створюються лише після входу. Контекст сеансу не видає хеш пароля й повертає копію даних. `Pbkdf2PasswordHasher` зберігає версію, кількість ітерацій, випадкову сіль і хеш в одному рядку.
 
-MA-8 розширює існуючий SupplierService та екран без заміни командних модулів. PostgreSQL FK 23503 перетворюється у DataAccess на типізовану помилку, а BusinessLogic на українське повідомлення. Міграція категорій додає ICU-індекс для регістронезалежної унікальності без видалення чи об’єднання даних. Докладні команди й результати — у README та ma8-ma10-report.md. Попередні розділи цього документа зі згадками тимчасового контексту/екранів користувачів описують історичний каркас.
+Для керування користувачами `UserService` використовує `IUserManagementTransaction`: репозиторій відкриває окреме з'єднання з транзакцією `READ COMMITTED` і до перевірок бере блокування `SHARE ROW EXCLUSIVE` на `users`. У цій транзакції сервіс повторно перевіряє роль виконавця, заборону змінювати себе, наявність останнього активного Адміністратора та зв'язки з накладними, а потім виконує запис і `Commit`. `Dispose` без `Commit` відкочує зміни. Так дві копії застосунку не можуть одночасно пройти застарілу перевірку кількості й прибрати обох Адміністраторів. SQL і блокування залишаються в DataAccess.
+
+Порушення зовнішнього ключа (`23503`) DataAccess перетворює на типізований виняток, а BusinessLogic — на зрозуміле українське повідомлення, наприклад «постачальника з накладними видалити не можна».
