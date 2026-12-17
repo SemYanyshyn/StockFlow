@@ -162,15 +162,15 @@ private void ConfigureServices(IServiceCollection services)
 
 ### 4.1. Додавання команди в ViewModel головного вікна
 
-Відкрийте файл `src/StockFlow.UI/ViewModels/MainWindowViewModel.cs` та додайте метод переходу з атрибутом `[RelayCommand]`:
+Відкрийте файл `src/StockFlow.UI/ViewModels/MainWindowViewModel.cs`, оголосіть властивість команди поруч з іншими командами навігації й створіть її в конструкторі:
 
 ```csharp
-[RelayCommand]
-private void NavigateExample()
-{
-    Navigation.NavigateTo<ExampleViewModel>();
-}
+public IRelayCommand NavigateExampleCommand { get; }
+
+NavigateExampleCommand = new RelayCommand(() => Navigation.NavigateTo<ExampleViewModel>());
 ```
+
+Якщо розділ доступний лише Адміністратору, перевірте роль і в команді, як це зроблено для `NavigateUsersCommand`.
 
 ### 4.2. Додавання кнопки в меню
 
@@ -190,7 +190,7 @@ private void NavigateExample()
 
 ## 5. Обмеження доступу за роллю (лише для Адміністратора)
 
-У системі діють дві ролі: Адміністратор (`Admin`) та Працівник (`Employee`). Операції створення, редагування й видалення дозволені лише Адміністратору.
+У системі діють дві ролі: Адміністратор (`Admin`) та Працівник (`Employee`). Створення, редагування й видалення записів довідників і користувачів дозволені лише Адміністратору. Накладні, навпаки, створює лише Працівник.
 
 ### 5.1. Приховування елементів в інтерфейсі (UI)
 
@@ -200,13 +200,17 @@ private void NavigateExample()
 public bool CanManage => _currentUserContext.IsAdmin;
 ```
 
-У розмітці `.xaml` кнопка або форма прив'язується через конвертер видимості:
+У розмітці `.xaml` кнопка або форма прив'язується через конвертер видимості, оголошений у ресурсах екрана:
 
 ```xml
+<UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="BooleanToVisibility"/>
+</UserControl.Resources>
+
 <Button
     Command="{Binding CreateCommand}"
     Content="+ Створити"
-    Visibility="{Binding CanManage, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+    Visibility="{Binding CanManage, Converter={StaticResource BooleanToVisibility}}"/>
 ```
 
 ### 5.2. Обов'язкова валідація на рівні бізнес-сервісів
@@ -214,7 +218,7 @@ public bool CanManage => _currentUserContext.IsAdmin;
 Приховування елементів у UI є лише візуальним заходом:
 
 - Перевірка ролі обов'язково дублюється всередині відповідного сервісу бізнес-логіки.
-- Якщо метод викликано користувачем із роллю `Employee`, сервіс зобов'язаний кидати виняток із повідомленням українською мовою: **«Виконувати цю дію може лише Адміністратор.»**
+- Якщо метод викликано користувачем без потрібної ролі, сервіс кидає виняток із повідомленням українською, яке називає саму дію. Повідомлення оголошується константою сервісу, щоб тест міг звірити його дослівно, наприклад `ProductService.AdminOnlyMessage`: **«Додавати товари може лише Адміністратор.»**
 
 ---
 

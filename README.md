@@ -123,17 +123,8 @@
 - [security.md](documentation/security.md) — перевірені ризики безпеки, вжиті заходи, прийняті ризики;
 - [database-checks-audit.md](documentation/database-checks-audit.md) — обмеження схеми PostgreSQL і перевірки, що їх покривають;
 - [how-to-add-a-screen.md](documentation/how-to-add-a-screen.md) — як додати новий екран, спільна обробка помилок у `ViewModelBase`;
-- [invoices-repository.md](documentation/invoices-repository.md) — репозиторій накладних і його перевірки;
-- [wireframes-movements.md](documentation/wireframes-movements.md) — макети екранів накладних;
 - [diagrams/](documentation/diagrams/) — UML, ER-діаграма, wireframes;
 - [StockFlow_Presentation.pptx](documentation/StockFlow_Presentation.pptx) — презентація проєкту.
-
-Історичні документи проміжних етапів зберігаються для довідки й не описують фінальну версію:
-
-- [stage5-integration.md](documentation/stage5-integration.md) — контракти між модулями на етапі 5;
-- [us21-verification.md](documentation/us21-verification.md) — перевірка списку накладних під час розробки US-21;
-- [ma8-ma10-report.md](documentation/ma8-ma10-report.md) — звіт про перевірки MA-8–MA-10;
-- [pull-requests/](documentation/pull-requests/) — тексти окремих pull request.
 
 ## Налаштування бази даних
 
@@ -343,7 +334,7 @@ dotnet test tests/StockFlow.Tests/StockFlow.Tests.csproj -c Release --filter 'Fu
 STOCKFLOW_PG_BIN="$(pg_config --bindir)" ./scripts/Verify-Movements-Isolated.sh
 ```
 
-Скрипт створює тимчасовий кластер, завантажує схему й seed, запускає `StockFlow.MovementChecks` і видаляє кластер. Без `STOCKFLOW_PG_BIN` він шукає PostgreSQL у Postgres.app. Подробиці — у [us21-verification.md](documentation/us21-verification.md).
+Скрипт створює тимчасовий кластер, завантажує схему й seed, запускає `StockFlow.MovementChecks` і видаляє кластер. Без `STOCKFLOW_PG_BIN` він шукає PostgreSQL у Postgres.app.
 
 ## CI
 
