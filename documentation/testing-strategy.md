@@ -1,6 +1,6 @@
 # Стратегія тестування StockFlow
 
-Документ описує, як і що ми тестуємо, як запускати перевірки та де їхні межі. Числа взято з прогону на чистому клоні на коміті `6c1816e` (27.11.2026), див. [«Результати прогону»](#результати-прогону).
+Документ описує, як і що ми тестуємо, як запускати перевірки та де їхні межі. Результати перевірок із датами та SHA наведено в розділі [«Результати прогону»](#результати-прогону).
 
 ## 1. Мета й обсяг
 
@@ -12,18 +12,33 @@
 
 | Рівень | Проєкт | Що перевіряє | Інструмент | Кількість | Де запускається |
 |---|---|---|---|---|---|
-| Модульні | `tests/StockFlow.Tests` | домен, сервіси, реєстрація DI, конфігурація; без бази | xUnit, ручні фейки | 446 тестів | job `build-and-test`; локально `dotnet test` |
-| Перевірки БД | `tests/StockFlow.DatabaseChecks` | репозиторії на справжній PostgreSQL, обмеження схеми, ICU-унікальність, конкурентні зміни | консольна програма, Npgsql | 198 перевірок | jobs `database-checks` і `windows-checks`; локально `scripts/Verify-Isolated.ps1` |
-| Перевірки WPF | `tests/StockFlow.WindowsChecks` | ViewModel і XAML реальних екранів: вхід, постачальники, користувачі, накладні, права ролей, помилки підключення | консольна програма, WPF Dispatcher | 47 перевірок | job `windows-checks`; локально `scripts/Verify-Isolated.ps1` |
-| Перевірки накладних | `tests/StockFlow.MovementChecks` | запити списку накладних на справжній PostgreSQL | консольна програма, Npgsql | 15 перевірок | job `database-checks`; локально `scripts/Verify-Movements-Isolated.sh` (macOS, Linux) |
+| Модульні | `tests/StockFlow.Tests` | домен, сервіси, реєстрація DI, конфігурація; без бази | xUnit, ручні фейки | 535 тестів | job `build-and-test`; локально `dotnet test` |
+| Перевірки БД | `tests/StockFlow.DatabaseChecks` | репозиторії на справжній PostgreSQL, обмеження схеми, ICU-унікальність, конкурентні зміни | консольна програма, Npgsql | 244 перевірки | jobs `database-checks` і `windows-checks`; локально `scripts/Verify-Isolated.ps1` |
+| Перевірки WPF | `tests/StockFlow.WindowsChecks` | ViewModel і XAML реальних екранів: вхід, постачальники, користувачі, накладні, права ролей, помилки підключення | консольна програма, WPF Dispatcher | 77 перевірок | job `windows-checks`; локально `scripts/Verify-Isolated.ps1` |
+| Перевірки накладних і звітів | `tests/StockFlow.MovementChecks` | запити списку накладних і звітів на справжньому PostgreSQL | консольна програма, Npgsql | 18 перевірок | job `database-checks`; локально `scripts/Verify-Movements-Isolated.sh` (macOS, Linux) |
 
 Перевірки БД і WPF запускаються окремо від `StockFlow.sln` з PostgreSQL із підтримкою ICU. Для WPF потрібна Windows. Обидві програми приймають лише рядок підключення до БД `stockflow_isolated_*` на loopback-адресі.
+
+Кількості в таблиці відповідають прогону від 17.12.2026.
 
 ### Результати прогону
 
 **Базовий автоматизований прогін перед фінальним тестуванням:** [CI від 04.12.2026](https://github.com/SemYanyshyn/StockFlow/actions/runs/47284400128), коміт `52cb3df`: 505/505 модульних тестів, 244/244 перевірок БД, 70/70 автоматизованих WPF-перевірок і успішний прогін міграцій. Цей запуск не включав `MovementChecks` та ручне тестування. Не зараховувати як фінальний результат #273.
 
-Фінальний результат #273 записуємо після злиття робіт етапу 9 для одного SHA: дата, коміт, кількість і результат кожного набору, посилання на CI та [ручний прогін](scenarios.md#фінальний-ручний-прогін-wpf). Після критичного виправлення повторюємо на новому SHA.
+#### Перевірка кандидата від 17.12.2026
+
+Перевірений коміт `main` — [`7dd0afb9da8248ebf7995f059459ae7665613ac8`](https://github.com/SemYanyshyn/StockFlow/commit/7dd0afb9da8248ebf7995f059459ae7665613ac8). До нього ввійшли #295, #296 і #297. [GitHub Actions CI #202](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470) завершився успішно для цього SHA. Статус #273 — автоматизовані перевірки пройшли, очікується ручний прогін під обома ролями. Командне погодження замороження в #273 ще не зафіксоване.
+
+| Перевірка | Результат | Доказ |
+|---|---|---|
+| `dotnet test StockFlow.sln -c Release` | 535/535, 0 невдалих, 0 пропущених | Чистий клон на Linux, .NET SDK 8.0.428, `EnableWindowsTargeting=true` і `-m:1 -nodeReuse:false -p:UseSharedCompilation=false`. Той самий результат тестового проєкту в [`build-and-test`](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154441154896). |
+| Форматування і Release-збірка | Пройшли, 0 попереджень збірки | [`build-and-test`](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154441154896) |
+| `DatabaseChecks` | 244/244 на Ubuntu й 244/244 у Windows-запуску скрипта | [`database-checks`](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154441155102), [`windows-checks`](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154441154255) |
+| `MovementChecks` | 18/18 перевірок руху товару та звітів | [`database-checks`](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154441155102), окрема нова БД на PostgreSQL 16 |
+| `Verify-Isolated.ps1` на Windows | Пройшов. `WindowsChecks` — 77/77, перевірки старих міграцій — пройшли | [`windows-checks`](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154441154255) |
+| Ручний димовий прогін WPF під Admin та Employee | Очікує виконання | [Сценарії ручного прогону](scenarios.md#фінальний-ручний-прогін-wpf) |
+
+У #308 зафіксовано обрізання кнопок формування й експорту звіту у стандартному вікні. Спостереження походить із #307. Після виправлення повторюємо регулярні перевірки та ручний прогін на погодженому SHA. Підсумкові дані для TA10-1 (#300, README) і SA10-2 (презентація) беремо з цього розділу після завершення #273.
 
 #### Історичний прогін
 
