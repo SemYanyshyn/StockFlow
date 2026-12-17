@@ -28,6 +28,7 @@
                     Content="+ Додати"
                     Style="{StaticResource PrimaryButton}"
                     Command="{Binding CreateCommand}"
+                    VerticalAlignment="Top"
                     Margin="16,0,0,0"
                     Visibility="{Binding CanManage, Converter={StaticResource VisibleIfTrue}}"/>
                 <WrapPanel>
@@ -93,33 +94,51 @@
                         <Button Style="{StaticResource SecondaryButton}"
                             Content="Скасувати"
                             Command="{Binding CancelCommand}"/>
+                        <Button Style="{StaticResource SecondaryButton}"
+                            Content="{Binding EditorToggleText}"
+                            Command="{Binding ToggleEditedCommand}"
+                            Margin="24,0,0,0"
+                            AutomationProperties.Name="Заблокувати або розблокувати користувача"
+                            Visibility="{Binding IsEditing, Converter={StaticResource VisibleIfTrue}}"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
-            <StackPanel Grid.Row="3" Margin="0,0,0,12">
-                <TextBlock Text="Завантаження..." Visibility="{Binding IsBusy, Converter={StaticResource VisibleIfTrue}}"/>
-                <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap"/>
+            <StackPanel Grid.Row="3" Margin="0,0,0,10">
+                <TextBlock Text="Завантаження..."
+                    FontStyle="Italic"
+                    Foreground="{StaticResource SecondaryTextBrush}"
+                    Visibility="{Binding IsBusy, Converter={StaticResource VisibleIfTrue}}"/>
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ErrorMessage}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </StackPanel>
             <Grid Grid.Row="4">
                 <DataGrid Style="{StaticResource ListDataGrid}"
-                    RowHeight="60"
                     ItemsSource="{Binding Users}"
                     AutoGenerateColumns="False"
                     IsReadOnly="True"
                     CanUserAddRows="False"
                     IsEnabled="{Binding IsIdle}">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Логін" Binding="{Binding Username}" Width="*" MinWidth="110"/>
-                        <DataGridTextColumn Header="ПІБ" Binding="{Binding FullName}" Width="1.5*" MinWidth="160"/>
-                        <DataGridTextColumn Header="Роль" Binding="{Binding RoleText}" Width="*" MinWidth="140"/>
-                        <DataGridTemplateColumn Header="Статус" Width="160">
+                        <DataGridTextColumn Header="Логін" Binding="{Binding Username}" Width="*" MinWidth="80"/>
+                        <DataGridTextColumn Header="ПІБ" Binding="{Binding FullName}" Width="1.5*" MinWidth="120"/>
+                        <DataGridTextColumn Header="Роль" Binding="{Binding RoleText}" Width="130"/>
+                        <DataGridTemplateColumn Header="Статус" Width="150">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Border Padding="12,4"
                                         CornerRadius="16"
                                         BorderThickness="1"
                                         HorizontalAlignment="Left"
-                                        MinWidth="120">
+                                        MinWidth="110">
                                         <Border.Style>
                                             <Style TargetType="Border">
                                                 <Setter Property="Background" Value="#E6F4EB"/>
@@ -140,31 +159,24 @@
                         <DataGridTemplateColumn x:Name="ActionsColumn"
                             Header="Дії"
                             HeaderStyle="{StaticResource ActionsColumnHeader}"
-                            Width="Auto"
-                            MinWidth="190">
+                            Width="Auto">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <StackPanel Visibility="{Binding DataContext.CanManage, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibleIfTrue}}">
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                            <Button Content="Редагувати"
-                                                Style="{StaticResource DirectoryActionLink}"
-                                                Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}"/>
-                                            <TextBlock Text="·"
-                                                Foreground="{StaticResource AccentTextBrush}"
-                                                VerticalAlignment="Center"
-                                                Margin="6,0"/>
-                                            <Button Content="Видалити"
-                                                Style="{StaticResource DirectoryActionLink}"
-                                                Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}"/>
-                                        </StackPanel>
-                                        <Button Style="{StaticResource DirectoryActionLink}"
-                                            Content="{Binding ToggleText}"
-                                            Command="{Binding DataContext.ToggleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}"
-                                            Margin="0,2,0,0"
-                                            HorizontalAlignment="Right"/>
+                                    <StackPanel Orientation="Horizontal"
+                                        HorizontalAlignment="Right"
+                                        Visibility="{Binding DataContext.CanManage, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibleIfTrue}}">
+                                        <Button Content="Редагувати"
+                                            Style="{StaticResource DirectoryActionLink}"
+                                            Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"/>
+                                        <TextBlock Text="·"
+                                            Foreground="{StaticResource AccentTextBrush}"
+                                            VerticalAlignment="Center"
+                                            Margin="6,0"/>
+                                        <Button Content="Видалити"
+                                            Style="{StaticResource DirectoryActionLink}"
+                                            Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"/>
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>

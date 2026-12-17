@@ -500,6 +500,12 @@ internal static partial class Program
         await Render(userView, "users-editor", 760, 560);
         var usernameBox = Descendants<TextBox>(userView).Single(t => System.Windows.Automation.AutomationProperties.GetName(t) == "Логін користувача");
         Check(usernameBox.IsReadOnly && usernameBox.Text == "ui_check", "WPF login field is read-only during edit");
+        await users.ToggleEditedCommand.ExecuteAsync(null);
+        Check(!users.Users.Single(u => u.Username == "ui_check").User.IsActive && users.IsEditorOpen && users.EditorToggleText == "Розблокувати",
+            "user editor blocks the edited user and keeps the form open");
+        await users.ToggleEditedCommand.ExecuteAsync(null);
+        Check(users.Users.Single(u => u.Username == "ui_check").User.IsActive && users.EditorToggleText == "Заблокувати",
+            "user editor unblocks the edited user");
         users.CancelCommand.Execute(null);
         confirmation.Answer = false;
         await users.DeleteCommand.ExecuteAsync(users.Users.Single(u => u.Username == "ui_check"));
