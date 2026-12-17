@@ -27,18 +27,40 @@
 
 #### Перевірка кандидата від 17.12.2026
 
-Перевірений коміт `main` — [`7dd0afb9da8248ebf7995f059459ae7665613ac8`](https://github.com/SemYanyshyn/StockFlow/commit/7dd0afb9da8248ebf7995f059459ae7665613ac8). До нього ввійшли #295, #296 і #297. [GitHub Actions CI #202](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470) завершився успішно для цього SHA. Статус #273 — автоматизовані перевірки пройшли, очікується ручний прогін під обома ролями. Командне погодження замороження в #273 ще не зафіксоване.
+Перевірений коміт `main` — [`7dd0afb9da8248ebf7995f059459ae7665613ac8`](https://github.com/SemYanyshyn/StockFlow/commit/7dd0afb9da8248ebf7995f059459ae7665613ac8). До нього ввійшли #295, #296 і #297. Локальні перевірки повторено 17.12.2026 у чистому клоні на macOS ARM64 з .NET SDK 8.0.428. Командне погодження замороження та ручні результати очікуються в [#273](https://github.com/SemYanyshyn/StockFlow/issues/273).
 
-| Перевірка | Результат | Доказ |
+| Перевірка | Фактичний результат | Доказ |
 |---|---|---|
-| `dotnet test StockFlow.sln -c Release` | 535/535, 0 невдалих, 0 пропущених | Чистий клон на Linux, .NET SDK 8.0.428, `EnableWindowsTargeting=true` і `-m:1 -nodeReuse:false -p:UseSharedCompilation=false`. Той самий результат тестового проєкту в [`build-and-test`](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154441154896). |
-| Форматування і Release-збірка | Пройшли, 0 попереджень збірки | [`build-and-test`](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154441154896) |
-| `DatabaseChecks` | 244/244 на Ubuntu й 244/244 у Windows-запуску скрипта | [`database-checks`](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154441155102), [`windows-checks`](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154441154255) |
-| `MovementChecks` | 18/18 перевірок руху товару та звітів | [`database-checks`](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154441155102), окрема нова БД на PostgreSQL 16 |
-| `Verify-Isolated.ps1` на Windows | Пройшов. `WindowsChecks` — 77/77, перевірки старих міграцій — пройшли | [`windows-checks`](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154441154255) |
-| Ручний димовий прогін WPF під Admin та Employee | Очікує виконання | [Сценарії ручного прогону](scenarios.md#фінальний-ручний-прогін-wpf) |
+| `dotnet test StockFlow.sln -c Release` | 535/535, 0 невдалих, 0 пропущених. Для таргетингу Windows на macOS задано `EnableWindowsTargeting=true`. | [CI `build-and-test` для того самого SHA](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154441154896) |
+| Форматування і Release-збірка | Пройшли, 0 попереджень збірки | [CI `build-and-test`](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154441154896) |
+| `MovementChecks` через `scripts/Verify-Movements-Isolated.sh` | 18/18 на новому локальному кластері PostgreSQL 18.4 з актуальною схемою і seed. CI також дав 18/18 на окремій свіжій БД PostgreSQL 16. | [CI `database-checks`](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154441155102) |
+| `scripts/Verify-Isolated.ps1` на Windows | Повторний CI від 17.12.2026 пройшов. `DatabaseChecks` — 244/244, програмні `WindowsChecks` — 77/77, перевірки міграцій — пройшли. | [CI `windows-checks`, спроба 2](https://github.com/SemYanyshyn/StockFlow/actions/runs/50092214470/job/154464632937) |
 
-У #308 зафіксовано обрізання кнопок формування й експорту звіту у стандартному вікні. Спостереження походить із #307. Після виправлення повторюємо регулярні перевірки та ручний прогін на погодженому SHA. Підсумкові дані для TA10-1 (#300, README) і SA10-2 (презентація) беремо з цього розділу після завершення #273.
+Локальний `dotnet test` завершився рядком `Failed: 0, Passed: 535, Skipped: 0, Total: 535`. `MovementChecks` завершився рядком `All 18 PostgreSQL movement and report checks passed.` Обидві команди повернули код `0`.
+
+##### Ручний прогін WPF
+
+Стан на 17.12.2026 — очікується Windows-прогін під обома ролями. [Інструкція запуску окремого локального кластера і збір результатів](https://github.com/SemYanyshyn/StockFlow/issues/273#issuecomment-7812477975).
+
+| Роль | Сценарій | Фактичний статус |
+|---|---|---|
+| Admin | Вхід, доступна навігація, вихід і відмова у створенні накладної | Очікує прогону |
+| Employee | Вхід, доступна навігація, вихід і відмова в керуванні користувачами | Очікує прогону |
+| Admin | Товари, категорії, постачальники, склади, залишки, користувачі та журнал із меню | Очікує прогону |
+| Employee | Надходження з постачальником і зміна залишку | Очікує прогону |
+| Employee | Списання без постачальника і зміна залишку | Очікує прогону |
+| Employee | Фільтри списку та деталі накладної | Очікує прогону |
+| Employee | Списання понад залишок, відмова, збереження полів і залишку | Очікує прогону |
+| Admin | Звіт за коректний та перевернутий періоди | Очікує прогону |
+| Employee | Звіт за коректний та перевернутий періоди | Очікує прогону |
+| Admin | Кнопки «Сформувати» й «Експорт» у вікні шириною 1000 | Очікує перевірки [#308](https://github.com/SemYanyshyn/StockFlow/issues/308) |
+| Employee | Кнопки «Сформувати» й «Експорт» у вікні шириною 1000 | Очікує перевірки [#308](https://github.com/SemYanyshyn/StockFlow/issues/308) |
+| Employee | Зупинка тестової БД перед відкриттям форми, відновлення і повтор | Очікує прогону |
+| Employee | Зупинка тестової БД перед збереженням, стан полів, відновлення і повтор | Очікує прогону |
+| Employee | Зупинка тестової БД перед фільтрацією, стан фільтрів, відновлення і повтор | Очікує прогону |
+| Employee | Записи журналу для збоїв тестової БД | Очікує прогону |
+
+[#308](https://github.com/SemYanyshyn/StockFlow/issues/308) відкрито з міткою `bug` і призначено @loktiska за спостереженням із [#307](https://github.com/SemYanyshyn/StockFlow/pull/307). Після виправлення повторюємо автоматизований і ручний прогін на одному погодженому SHA. Для TA10-1 (#300) і SA10-2 доступні підтверджені автоматизовані цифри кандидата. Загальний результат #273 очікує ручного прогону й рішення команди щодо SHA.
 
 #### Історичний прогін
 
