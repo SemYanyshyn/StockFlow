@@ -28,6 +28,7 @@
                     Content="+ Додати"
                     Style="{StaticResource PrimaryButton}"
                     Command="{Binding CreateCommand}"
+                    VerticalAlignment="Top"
                     Margin="16,0,0,0"
                     Visibility="{Binding CanManage, Converter={StaticResource VisibleIfTrue}}"/>
                 <WrapPanel>
@@ -96,13 +97,25 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
-            <StackPanel Grid.Row="3" Margin="0,0,0,12">
-                <TextBlock Text="Завантаження..." Visibility="{Binding IsBusy, Converter={StaticResource VisibleIfTrue}}"/>
-                <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap"/>
+            <StackPanel Grid.Row="3" Margin="0,0,0,10">
+                <TextBlock Text="Завантаження..."
+                    FontStyle="Italic"
+                    Foreground="{StaticResource SecondaryTextBrush}"
+                    Visibility="{Binding IsBusy, Converter={StaticResource VisibleIfTrue}}"/>
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource ErrorTextBrush}" TextWrapping="Wrap">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ErrorMessage}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </StackPanel>
             <Grid Grid.Row="4">
                 <DataGrid Style="{StaticResource ListDataGrid}"
-                    RowHeight="60"
                     ItemsSource="{Binding Users}"
                     AutoGenerateColumns="False"
                     IsReadOnly="True"
@@ -144,27 +157,29 @@
                             MinWidth="190">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <StackPanel Visibility="{Binding DataContext.CanManage, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibleIfTrue}}">
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                            <Button Content="Редагувати"
-                                                Style="{StaticResource DirectoryActionLink}"
-                                                Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}"/>
-                                            <TextBlock Text="·"
-                                                Foreground="{StaticResource AccentTextBrush}"
-                                                VerticalAlignment="Center"
-                                                Margin="6,0"/>
-                                            <Button Content="Видалити"
-                                                Style="{StaticResource DirectoryActionLink}"
-                                                Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}"/>
-                                        </StackPanel>
+                                    <StackPanel Orientation="Horizontal"
+                                        HorizontalAlignment="Right"
+                                        Visibility="{Binding DataContext.CanManage, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource VisibleIfTrue}}">
+                                        <Button Content="Редагувати"
+                                            Style="{StaticResource DirectoryActionLink}"
+                                            Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"/>
+                                        <TextBlock Text="·"
+                                            Foreground="{StaticResource AccentTextBrush}"
+                                            VerticalAlignment="Center"
+                                            Margin="6,0"/>
                                         <Button Style="{StaticResource DirectoryActionLink}"
                                             Content="{Binding ToggleText}"
                                             Command="{Binding DataContext.ToggleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}"
-                                            Margin="0,2,0,0"
-                                            HorizontalAlignment="Right"/>
+                                            CommandParameter="{Binding}"/>
+                                        <TextBlock Text="·"
+                                            Foreground="{StaticResource AccentTextBrush}"
+                                            VerticalAlignment="Center"
+                                            Margin="6,0"/>
+                                        <Button Content="Видалити"
+                                            Style="{StaticResource DirectoryActionLink}"
+                                            Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"/>
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
