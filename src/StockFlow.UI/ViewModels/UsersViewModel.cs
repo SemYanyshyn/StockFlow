@@ -26,6 +26,7 @@ public sealed partial class UsersViewModel : ViewModelBase
     public bool IsCreating => !_editingId.HasValue;
     public bool IsEditing => _editingId.HasValue;
     public string EditorTitle => IsCreating ? "Новий користувач" : "Редагування користувача";
+    public string EditorToggleText => _all.FirstOrDefault(u => u.Id == _editingId)?.IsActive == false ? "Розблокувати" : "Заблокувати";
     public bool IsIdle => !IsBusy;
     public bool IsEmpty => !IsBusy && ErrorMessage is null && Users.Count == 0;
     [ObservableProperty] private IReadOnlyList<UserRow> _users = Array.Empty<UserRow>();
@@ -105,6 +106,7 @@ public sealed partial class UsersViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsCreating));
         OnPropertyChanged(nameof(IsEditing));
         OnPropertyChanged(nameof(EditorTitle));
+        OnPropertyChanged(nameof(EditorToggleText));
     }
     [RelayCommand] private void Cancel() { if (!IsBusy) Reset(); }
     private void Reset()
@@ -150,6 +152,12 @@ public sealed partial class UsersViewModel : ViewModelBase
         });
     }
     [RelayCommand]
+    private Task ToggleEditedAsync()
+    {
+        var user = _all.FirstOrDefault(u => u.Id == _editingId);
+        return user is null ? Task.CompletedTask : ToggleAsync(new UserRow(user));
+    }
+    [RelayCommand]
     private async Task DeleteAsync(UserRow? row)
     {
         if (row is null || IsBusy || !CanManage) return;
@@ -187,6 +195,7 @@ public sealed partial class UsersViewModel : ViewModelBase
             IsBusy = false;
             ApplyFilter();
             OnPropertyChanged(nameof(CanManage));
+            OnPropertyChanged(nameof(EditorToggleText));
         });
     }
 

@@ -94,6 +94,12 @@
                         <Button Style="{StaticResource SecondaryButton}"
                             Content="Скасувати"
                             Command="{Binding CancelCommand}"/>
+                        <Button Style="{StaticResource SecondaryButton}"
+                            Content="{Binding EditorToggleText}"
+                            Command="{Binding ToggleEditedCommand}"
+                            Margin="24,0,0,0"
+                            AutomationProperties.Name="Заблокувати або розблокувати користувача"
+                            Visibility="{Binding IsEditing, Converter={StaticResource VisibleIfTrue}}"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -122,17 +128,17 @@
                     CanUserAddRows="False"
                     IsEnabled="{Binding IsIdle}">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Логін" Binding="{Binding Username}" Width="*" MinWidth="110"/>
-                        <DataGridTextColumn Header="ПІБ" Binding="{Binding FullName}" Width="1.5*" MinWidth="160"/>
-                        <DataGridTextColumn Header="Роль" Binding="{Binding RoleText}" Width="*" MinWidth="140"/>
-                        <DataGridTemplateColumn Header="Статус" Width="160">
+                        <DataGridTextColumn Header="Логін" Binding="{Binding Username}" Width="*" MinWidth="80"/>
+                        <DataGridTextColumn Header="ПІБ" Binding="{Binding FullName}" Width="1.5*" MinWidth="120"/>
+                        <DataGridTextColumn Header="Роль" Binding="{Binding RoleText}" Width="130"/>
+                        <DataGridTemplateColumn Header="Статус" Width="150">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Border Padding="12,4"
                                         CornerRadius="16"
                                         BorderThickness="1"
                                         HorizontalAlignment="Left"
-                                        MinWidth="120">
+                                        MinWidth="110">
                                         <Border.Style>
                                             <Style TargetType="Border">
                                                 <Setter Property="Background" Value="#E6F4EB"/>
@@ -153,8 +159,7 @@
                         <DataGridTemplateColumn x:Name="ActionsColumn"
                             Header="Дії"
                             HeaderStyle="{StaticResource ActionsColumnHeader}"
-                            Width="Auto"
-                            MinWidth="190">
+                            Width="Auto">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal"
@@ -163,14 +168,6 @@
                                         <Button Content="Редагувати"
                                             Style="{StaticResource DirectoryActionLink}"
                                             Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}"/>
-                                        <TextBlock Text="·"
-                                            Foreground="{StaticResource AccentTextBrush}"
-                                            VerticalAlignment="Center"
-                                            Margin="6,0"/>
-                                        <Button Style="{StaticResource DirectoryActionLink}"
-                                            Content="{Binding ToggleText}"
-                                            Command="{Binding DataContext.ToggleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}"/>
                                         <TextBlock Text="·"
                                             Foreground="{StaticResource AccentTextBrush}"
